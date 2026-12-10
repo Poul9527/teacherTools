@@ -279,7 +279,11 @@ export async function ensureFreshAccount(
 
   const creds = account.credentials;
   const now = Date.now();
-  const refreshWindowMs = 5 * 60 * 1000;
+  // WorkBuddy mints 28-day access tokens with 30-day refresh tokens: renew when <= 10 days remain so the 30-day refresh token never lapses first
+  const refreshWindowMs =
+    account.provider === 'workbuddy'
+      ? 10 * 24 * 60 * 60 * 1000
+      : 5 * 60 * 1000;
 
   const expiringSoon =
     typeof creds.expiresAt === 'number' &&

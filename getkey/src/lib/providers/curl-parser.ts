@@ -143,6 +143,9 @@ export function inspectJwt(token: string): JwtInspection {
 
   let planTier: string | undefined;
   let organizationId: string | undefined;
+  if (typeof payload.enterprise_id === 'string' && payload.enterprise_id) {
+    organizationId = payload.enterprise_id;
+  }
   if (
     payload['https://api.openai.com/auth'] &&
     typeof payload['https://api.openai.com/auth'] === 'object'
@@ -166,6 +169,14 @@ export function inspectJwt(token: string): JwtInspection {
 
   const sub = typeof payload.sub === 'string' ? payload.sub : undefined;
   const issuer = typeof payload.iss === 'string' ? payload.iss : undefined;
+
+  if (!email && issuer?.includes('workbuddy')) {
+    if (typeof payload.name === 'string' && payload.name.trim()) {
+      email = payload.name.trim();
+    } else if (typeof payload.nickname === 'string' && payload.nickname.trim()) {
+      email = payload.nickname.trim();
+    }
+  }
 
   return {
     isJwt: true,
@@ -644,9 +655,18 @@ export function parseCredentialInput(
   // 3. JSON credential file / session payload
   if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
     try {
-      const obj = JSON.parse(trimmed) as Record<string, unknown>;
-      const credentials: Partial<SubscriptionCredentials> = {};
+      const rawObj = JSON.parse(trimmed) as Record<string, unknown>;
       let detectedProvider = providerHint;
+      // Support magpie plugin-auth.json / OpenCode auth.json root wrapper { workbuddy: { ... } }
+      const obj =
+        rawObj.workbuddy &&
+        typeof rawObj.workbuddy === 'object' &&
+        !Array.isArray(rawObj.workbuddy)
+          ? ((detectedProvider = 'workbuddy'),
+            (rawObj.workbuddy as Record<string, unknown>))
+          : rawObj;
+
+      const credentials: Partial<SubscriptionCredentials> = {};
       let accountEmail: string | undefined;
       let planTier: string | undefined;
       const summaryParts: string[] = [];
@@ -660,6 +680,7 @@ export function parseCredentialInput(
       const accessToken =
         (typeof obj.access_token === 'string' && obj.access_token) ||
         (typeof obj.accessToken === 'string' && obj.accessToken) ||
+        (typeof obj.access === 'string' && obj.access) ||
         (tokensObj &&
           typeof tokensObj.access_token === 'string' &&
           tokensObj.access_token) ||
@@ -669,6 +690,7 @@ export function parseCredentialInput(
       const refreshToken =
         (typeof obj.refresh_token === 'string' && obj.refresh_token) ||
         (typeof obj.refreshToken === 'string' && obj.refreshToken) ||
+        (typeof obj.refresh === 'string' && obj.refresh) ||
         (tokensObj &&
           typeof tokensObj.refresh_token === 'string' &&
           tokensObj.refresh_token) ||
@@ -705,16 +727,32 @@ export function parseCredentialInput(
       const projectId =
         (typeof obj.projectId === 'string' && obj.projectId) ||
         (typeof obj.project_id === 'string' && obj.project_id) ||
+        (typeof obj.uid === 'string' && obj.uid) ||
         undefined;
 
       const organizationId =
         (typeof obj.organizationId === 'string' && obj.organizationId) ||
         (typeof obj.organization_id === 'string' && obj.organization_id) ||
+        (typeof obj.enterpriseId === 'string' && obj.enterpriseId) ||
+        (typeof obj.enterprise_id === 'string' && obj.enterprise_id) ||
         (typeof obj.account_id === 'string' && obj.account_id) ||
         (tokensObj &&
           typeof tokensObj.account_id === 'string' &&
           tokensObj.account_id) ||
         undefined;
+
+      if (typeof obj.accountId === 'string' && obj.accountId) {
+        accountEmail = obj.accountId;
+        if (obj.accountId.includes('WorkBuddy')) {
+          detectedProvider = 'workbuddy';
+          const parts = obj.accountId.split('·');
+          if (parts.length > 1) planTier = parts[parts.length - 1].trim();
+        }
+      }
+
+      if (typeof obj.domain === 'string' && obj.domain.includes('workbuddy.cn')) {
+        detectedProvider = 'workbuddy';
+      }
 
       if (accessToken) {
         credentials.accessToken = accessToken;
@@ -731,6 +769,11 @@ export function parseCredentialInput(
           }
           if (!detectedProvider && jwt.issuer?.includes('openai')) {
             detectedProvider = 'chatgpt';
+          } else if (!detectedProvider && jwt.issuer?.includes('workbuddy.cn')) {
+            detectedProvider = 'workbuddy';
+          }
+          if (jwt.issuer?.includes('workbuddy') && jwt.sub && !projectId) {
+            credentials.projectId = jwt.sub;
           }
         }
       }
@@ -787,9 +830,19 @@ export function parseCredentialInput(
       } else if (typeof obj.expiresAt === 'number') {
         credentials.expiresAt =
           obj.expiresAt < 1e12 ? obj.expiresAt * 1000 : obj.expiresAt;
+      } else if (typeof obj.expires === 'number') {
+        credentials.expiresAt =
+          obj.expires < 1e12 ? obj.expires * 1000 : obj.expires;
       } else if (typeof obj.expires === 'string') {
         const parsedTs = Date.parse(obj.expires);
         if (!Number.isNaN(parsedTs)) credentials.expiresAt = parsedTs;
+      }
+
+      if (typeof obj.domain === 'string' && obj.domain) {
+        credentials.extraHeaders = {
+          ...(credentials.extraHeaders || {}),
+          'X-Domain': obj.domain,
+        };
       }
 
       if (obj.user && typeof obj.user === 'object') {
@@ -899,11 +952,13 @@ export function parseCredentialInput(
     if (!detectedProvider && jwt.issuer) {
       if (jwt.issuer.includes('openai')) detectedProvider = 'chatgpt';
       else if (jwt.issuer.includes('google')) detectedProvider = 'gemini';
+      else if (jwt.issuer.includes('workbuddy.cn'))
+        detectedProvider = 'workbuddy';
       else if (
         jwt.issuer.includes('codebuddy') ||
-        jwt.issuer.includes('workbuddy')
+        jwt.issuer.includes('workbuddy.ai')
       ) {
-        detectedProvider = 'workbuddy';
+        detectedProvider = 'codebuddy_global';
       }
     }
     const credentials: Partial<SubscriptionCredentials> = {
@@ -911,6 +966,19 @@ export function parseCredentialInput(
     };
     if (jwt.exp) credentials.expiresAt = jwt.exp;
     if (jwt.organizationId) credentials.organizationId = jwt.organizationId;
+    if (detectedProvider === 'workbuddy') {
+      if (jwt.sub) credentials.projectId = jwt.sub;
+      credentials.extraHeaders = {
+        'X-Domain': 'www.workbuddy.cn',
+        ...(jwt.sub ? { 'X-User-Id': jwt.sub } : {}),
+        ...(jwt.organizationId
+          ? {
+              'X-Enterprise-Id': jwt.organizationId,
+              'X-Tenant-Id': jwt.organizationId,
+            }
+          : {}),
+      };
+    }
 
     return {
       credentials,
