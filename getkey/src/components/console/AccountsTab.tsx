@@ -19,6 +19,7 @@ import {
   AlertTriangle,
   Link2,
   X,
+  BookOpen,
 } from 'lucide-react';
 import type {
   AuthMethod,
@@ -41,6 +42,7 @@ import {
   inferProviderRegion,
   useToast,
 } from './ui';
+import type { ConsoleTabId } from './console-types';
 
 type OnboardingMode = 'oauth' | 'import' | 'manual';
 type RegionFilter = 'all' | 'cn' | 'global' | 'custom';
@@ -59,10 +61,12 @@ const REGION_TABS: Array<{ id: RegionFilter; label: string }> = [
 export default function AccountsTab({
   initialOpenModal = false,
   onClearOpenModal,
+  onNavigateTab,
   onDataChanged,
 }: {
   initialOpenModal?: boolean;
   onClearOpenModal?: () => void;
+  onNavigateTab?: (tab: ConsoleTabId) => void;
   onDataChanged: () => void;
 }) {
   const { toast } = useToast();
@@ -793,6 +797,27 @@ export default function AccountsTab({
             />
           </div>
 
+          {onNavigateTab ? (
+            <button
+              type="button"
+              onClick={() => onNavigateTab('guide')}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-1.5 text-xs font-medium text-emerald-300 transition-colors"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              查看绑号配置教程
+            </button>
+          ) : (
+            <a
+              href="/docs#chapter-onboarding"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-1.5 text-xs font-medium text-emerald-300 transition-colors"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              查看绑号配置教程
+            </a>
+          )}
+
           <button
             type="button"
             onClick={loadAccounts}
@@ -1092,6 +1117,21 @@ export default function AccountsTab({
       >
         {/* Step A: Region Tabs + Search + 22-Platform Grid */}
         <div className="space-y-2.5">
+          <div className="rounded-xl border border-cyan-500/25 bg-cyan-950/20 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-slate-300">
+              不知道如何提取已登录的 WorkBuddy / Gemini / Kimi / DeepSeek 凭证？
+            </span>
+            <a
+              href="/docs#chapter-onboarding"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-semibold text-cyan-300 hover:text-cyan-200"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              查看图文绑号配置全攻略
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <label className="text-xs font-semibold text-slate-200">
               1. 选择目标 AI 订阅平台（已选:{' '}

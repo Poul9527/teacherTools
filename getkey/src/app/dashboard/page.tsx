@@ -18,6 +18,7 @@ import {
   X,
   Database,
   ExternalLink,
+  BookOpen,
 } from 'lucide-react';
 import { CopyButton, useOrigin, useToast } from '@/components/console/ui';
 import type {
@@ -32,6 +33,7 @@ import PlaygroundTab from '@/components/console/PlaygroundTab';
 import ModelsTab from '@/components/console/ModelsTab';
 import LogsTab from '@/components/console/LogsTab';
 import ExtensionsTab from '@/components/console/ExtensionsTab';
+import GuideTab from '@/components/console/GuideTab';
 
 const VALID_TABS: ConsoleTabId[] = [
   'overview',
@@ -41,6 +43,7 @@ const VALID_TABS: ConsoleTabId[] = [
   'models',
   'logs',
   'extensions',
+  'guide',
 ];
 
 const NAV_ITEMS: Array<{
@@ -90,6 +93,12 @@ const NAV_ITEMS: Array<{
     label: '扩展插件与设置',
     subtitle: '配置负载均衡算法、中间件插件中心、零代码自定义订阅渠道与全量快照备份',
     icon: Sliders,
+  },
+  {
+    id: 'guide',
+    label: '使用教程与接入',
+    subtitle: '22+ 国内外订阅绑号全攻略与 Claude Code / Codex / Cursor 等 8 大类 Agent 保姆级接入',
+    icon: BookOpen,
   },
 ];
 
@@ -399,6 +408,7 @@ function DashboardShell() {
             <AccountsTab
               initialOpenModal={openAddAccountModal}
               onClearOpenModal={() => setOpenAddAccountModal(false)}
+              onNavigateTab={handleNavigateTab}
               onDataChanged={fetchOverview}
             />
           )}
@@ -430,6 +440,10 @@ function DashboardShell() {
 
           {activeTab === 'extensions' && (
             <ExtensionsTab onDataChanged={fetchOverview} />
+          )}
+
+          {activeTab === 'guide' && (
+            <GuideTab onNavigateTab={handleNavigateTab} />
           )}
         </main>
       </div>

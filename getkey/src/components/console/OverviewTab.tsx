@@ -16,6 +16,7 @@ import {
   Plus,
   RefreshCw,
   Clock,
+  BookOpen,
 } from 'lucide-react';
 import {
   CopyButton,
@@ -348,10 +349,10 @@ export default function OverviewTab({
               1 秒注入「腾讯 WorkBuddy 教育公益版 + DeepSeek + Kimi + Gemini + ChatGPT + Claude」演示号池与测试 Key
             </h3>
             <p className="text-xs sm:text-sm text-slate-300/90 leading-relaxed">
-              即刻体验国内教师教育公益版模型（<code className="text-emerald-300">hunyuan-turbos-latest</code>、
-              <code className="text-emerald-300">deepseek-v3.1</code>、
-              <code className="text-cyan-300">kimi-k2.5</code>、
-              <code className="text-cyan-300">glm-5</code>）及海外旗舰模型在四大 Agent 协议下的 SSE 流式转发！
+              即刻体验国内教师教育公益版模型（<code className="text-emerald-300">hy4flash-free</code> 零积分免费、
+              <code className="text-emerald-300">deepseek-v4.1-flash</code>、
+              <code className="text-cyan-300">glm-5.4</code>、
+              <code className="text-cyan-300">kimi-k2.5</code>）及海外旗舰模型在四大 Agent 协议下的 SSE 流式转发！
             </p>
           </div>
 
@@ -412,16 +413,21 @@ export default function OverviewTab({
 
       {/* Gateway Multi-Protocol Base URL Quick-Copy Bar */}
       <div className="glass-card rounded-2xl p-5 space-y-3.5">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Globe className="w-4 h-4 text-cyan-400" />
             <h3 className="text-sm font-semibold text-white">
               网关多协议接入端点速查 (一键复制挂载至 Agent)
             </h3>
           </div>
-          <span className="text-[11px] font-mono text-slate-400">
-            自动识别当前部署域名
-          </span>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('guide')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/35 bg-cyan-500/10 hover:bg-cyan-500/20 px-3 py-1 text-xs font-semibold text-cyan-200 transition-colors"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-cyan-400" />
+            查看绑号与 8 大 Agent 接入完整教程 →
+          </button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">

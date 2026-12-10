@@ -18,6 +18,7 @@ import {
   Code2,
   X,
   Shield,
+  BookOpen,
 } from 'lucide-react';
 import type { ApiKeyRecord, ProviderId } from '@/types';
 import {
@@ -96,7 +97,7 @@ export default function KeysTab({
   const [agentModalKey, setAgentModalKey] = useState<ApiKeyRecord | null>(null);
   const [agentTab, setAgentTab] = useState<AgentSnippetTab>('claude_code');
   const [selectedSnippetModel, setSelectedSnippetModel] = useState<string>(
-    'hunyuan-turbos-latest'
+    'deepseek-v4.1-flash'
   );
 
   const loadKeysData = useCallback(async () => {
@@ -415,7 +416,15 @@ const openai = new OpenAI({
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => onNavigateTab('guide')}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/35 bg-cyan-500/10 hover:bg-cyan-500/20 px-3 py-2 text-xs font-medium text-cyan-200 transition-colors"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-cyan-400" />
+            查看完整 Agent 接入教程
+          </button>
           <button
             type="button"
             onClick={loadKeysData}
@@ -1070,13 +1079,26 @@ const openai = new OpenAI({
         subtitle="已自动预填当前站点网关 URL 与您选中的 sk-gk-... 密钥，复制即用"
         maxWidth="max-w-3xl"
         footer={
-          <button
-            type="button"
-            onClick={() => setAgentModalKey(null)}
-            className="rounded-xl bg-slate-800 hover:bg-slate-700 px-5 py-2 text-xs font-semibold text-white"
-          >
-            完成并关闭
-          </button>
+          <div className="flex items-center justify-between w-full gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setAgentModalKey(null);
+                onNavigateTab('guide');
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/35 bg-cyan-500/10 hover:bg-cyan-500/20 px-3.5 py-2 text-xs font-medium text-cyan-200"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              打开 8 大类 Agent 完整图文接入教程
+            </button>
+            <button
+              type="button"
+              onClick={() => setAgentModalKey(null)}
+              className="rounded-xl bg-slate-800 hover:bg-slate-700 px-5 py-2 text-xs font-semibold text-white"
+            >
+              完成并关闭
+            </button>
+          </div>
         }
       >
         {/* Target Model Picker */}

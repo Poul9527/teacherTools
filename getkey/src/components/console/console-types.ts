@@ -12,7 +12,8 @@ export type ConsoleTabId =
   | 'playground'
   | 'models'
   | 'logs'
-  | 'extensions';
+  | 'extensions'
+  | 'guide';
 
 export interface NavigateTabOptions {
   model?: string;

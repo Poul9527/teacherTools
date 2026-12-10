@@ -19,6 +19,7 @@ import {
   CheckCircle2,
   Play,
   Database,
+  BookOpen,
 } from 'lucide-react';
 import {
   CN_PROVIDER_IDS,
@@ -142,7 +143,7 @@ export default function LandingPage() {
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer sk-gk-your-api-key" \\
   -d '{
-    "model": "hunyuan-turbos-latest",
+    "model": "deepseek-v4.1-flash",
     "stream": true,
     "messages": [
       { "role": "user", "content": "用 TypeScript 实现高并发令牌桶限流器" }
@@ -165,7 +166,7 @@ curl ${origin}/v1/messages \\
   -H "x-api-key: sk-gk-your-api-key" \\
   -H "anthropic-version: 2023-06-01" \\
   -d '{
-    "model": "deepseek-v3.1",
+    "model": "glm-5.4",
     "max_tokens": 2048,
     "stream": true,
     "messages": [
@@ -259,6 +260,13 @@ curl ${origin}/v1/responses \\
             <a href="#protocols" className="hover:text-cyan-300 transition-colors">
               四大Agent协议
             </a>
+            <Link
+              href="/docs"
+              className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 font-medium transition-colors"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              配置与接入教程
+            </Link>
           </nav>
 
           <div className="flex items-center gap-2.5">
@@ -327,11 +335,18 @@ curl ${origin}/v1/responses \\
               <ArrowRight className="w-4 h-4" />
             </Link>
             <Link
+              href="/docs"
+              className="inline-flex items-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 px-5 py-3.5 text-sm font-semibold text-cyan-200 transition-all"
+            >
+              <BookOpen className="w-4 h-4 text-cyan-400" />
+              配置与 Agent 接入教程
+            </Link>
+            <Link
               href="/dashboard?tab=playground"
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/90 hover:bg-slate-800/90 hover:border-cyan-500/40 px-6 py-3.5 text-sm font-semibold text-slate-100 transition-all"
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/90 hover:bg-slate-800/90 hover:border-cyan-500/40 px-5 py-3.5 text-sm font-semibold text-slate-100 transition-all"
             >
               <Terminal className="w-4 h-4 text-emerald-400" />
-              打开多协议在线测试台
+              多协议在线测试台
             </Link>
           </div>
 
@@ -670,6 +685,61 @@ curl ${origin}/v1/responses \\
               </div>
             </div>
           </div>
+
+          {/* 2-Column Practical Quick Tutorial Card */}
+          <div className="rounded-2xl border border-cyan-500/30 bg-gradient-to-r from-slate-900/95 via-cyan-950/20 to-indigo-950/25 p-6 space-y-5 shadow-xl">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
+              <div className="flex items-center gap-2">
+                <BookOpen className="w-5 h-5 text-cyan-400" />
+                <h3 className="text-base sm:text-lg font-bold text-white">
+                  新手极速上手速览：从绑号到 Agent 调用只需 2 步
+                </h3>
+              </div>
+              <Link
+                href="/docs"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 px-4 py-2 text-xs font-semibold text-cyan-200 transition-all self-start sm:self-auto"
+              >
+                阅读完整图文配置与 8 大 Agent 接入文档
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 text-xs">
+              <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-4 space-y-2.5">
+                <div className="text-sm font-bold text-emerald-300">
+                  第 1 步：如何把已登录的国内外订阅配进来？
+                </div>
+                <ul className="space-y-1.5 text-slate-300 leading-relaxed">
+                  <li>
+                    • <strong>官方扫码 / OAuth</strong>：腾讯 WorkBuddy 教育版微信扫码、Gemini / ChatGPT 官方 OAuth 回调一键绑定并自动续期。
+                  </li>
+                  <li>
+                    • <strong>本机客户端一键提取</strong>：运行一行命令读取本机已登录的 <code className="text-emerald-300">.workbuddy</code>、<code className="text-cyan-300">.gemini</code>、<code className="text-cyan-300">.codex</code>、<code className="text-cyan-300">.claude</code> 或 <code className="text-cyan-300">.qwen</code> 凭证粘贴即用。
+                  </li>
+                  <li>
+                    • <strong>网页 F12 Copy as cURL</strong>：在 Kimi / DeepSeek / 智谱 / 豆包 / Grok 网页版按 F12 右键聊天请求复制 cURL 粘贴，自动提取 Token 与请求头！
+                  </li>
+                </ul>
+              </div>
+
+              <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-4 space-y-2.5">
+                <div className="text-sm font-bold text-cyan-300">
+                  第 2 步：拿到 sk-gk-... 密钥后怎么给 Agent 用？
+                </div>
+                <ul className="space-y-1.5 text-slate-300 leading-relaxed">
+                  <li>
+                    • <strong>OpenAI 兼容工具 (Cursor / OpenCode / Dify / SDK)</strong>：Base URL 填 <code className="text-cyan-300">{origin}/v1</code>，API Key 填 <code className="text-emerald-300">sk-gk-...</code>。
+                  </li>
+                  <li>
+                    • <strong>Claude Code CLI</strong>：<code className="text-amber-300">ANTHROPIC_BASE_URL</code> 填根域名 <code className="text-amber-300">{origin}</code>（不带 /v1），内置 WorkBuddy 11128 提示词自动脱敏！
+                  </li>
+                  <li>
+                    • <strong>模型别名路由</strong>：可将 <code className="text-indigo-300">gpt-4o</code> 映射为 <code className="text-emerald-300">deepseek-v4.1-flash</code>、<code className="text-emerald-300">glm-5.4</code> 或零积分免费的 <code className="text-emerald-300">hy4flash-free</code>！
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
         </section>
 
         {/* Multi-Protocol Endpoint Showcase */}
@@ -818,6 +888,9 @@ curl ${origin}/v1/responses \\
             <span>· 22+ 国内外多订阅聚合反代与统一 API 分发系统</span>
           </div>
           <div className="flex items-center gap-5">
+            <Link href="/docs" className="text-cyan-300 hover:text-cyan-200 transition-colors">
+              配置与接入教程
+            </Link>
             <Link href="/login" className="hover:text-cyan-300 transition-colors">
               管理员登录
             </Link>
