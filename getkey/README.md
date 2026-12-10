@@ -2,7 +2,14 @@
 
 GetKey 是一款面向 **Vercel Serverless** 与本地私有化部署设计的轻量级 AI 订阅聚合反代网关与 API Key 治理平台（对标 New-API / Sub2API / CLIProxyAPI 架构理念，纯 TypeScript 零原生 C++ 依赖实现）。
 
-它能够将 **Google Gemini 订阅 (Gemini Advanced / Gemini CLI)**、**WorkBuddy / CodeBuddy 企业订阅**、**OpenAI ChatGPT Plus / Pro / Codex 订阅**、**Claude Pro / Max 订阅** 以及任意第三方新增 AI 订阅平台统一转化为标准 API Key (`sk-gk-...`)，供 **Claude Code、Codex CLI、Cursor、Cline、Cherry Studio、Dify、LangChain** 等各类 Agent 无缝调用。
+它原生内置 **12 大国内主流 AI 订阅**（重点适配 **腾讯 WorkBuddy 国内版 / 全国教师教育公益版 2000积分/月 + 混元免费**、DeepSeek、Kimi / Kimi Code、智谱清言 GLM Coding、阿里通义千问 / Qwen CLI、字节豆包 / Trae、MiniMax 海螺、百度文心、讯飞星火、阶跃跃问、硅基流动、腾讯元宝/百川）与 **10 大海外主流 AI 订阅**（Google Gemini Advanced/CLI、ChatGPT Plus/Pro/Codex、Claude Pro/Max、GitHub Copilot、Cursor / Windsurf、SuperGrok、Perplexity Pro、Mistral / Codestral、Poe、CodeBuddy 国际版），并支持零代码接入任意自定义 AI 订阅平台，统一转化为标准 API Key (`sk-gk-...`) 供 **Claude Code、Codex CLI、Cursor、Cline、Cherry Studio、Dify、LangChain** 等 Agent 无缝调用。
+
+### 内置 22 大国内外主流订阅矩阵
+
+| 区域分类 | 内置订阅渠道 ID 与名称 | 代表订阅模型与特色 |
+| :--- | :--- | :--- |
+| **国内主流订阅 (12)** | `workbuddy` **腾讯 WorkBuddy (国内/教育公益版)**<br>`deepseek` DeepSeek 深度求索 · `kimi` Kimi 月之暗面<br>`glm` 智谱清言 / GLM Coding · `qwen` 通义千问 / Qwen Code<br>`doubao` 字节豆包 / Trae CN · `minimax` MiniMax 海螺 AI<br>`ernie` 百度文心 · `spark` 讯飞星火 · `stepfun` 阶跃跃问<br>`yi` 硅基流动 / 零一万物 · `baichuan` 腾讯元宝 / 百川智能 | 支持教师教育公益版（2000积分/月 + `hunyuan-turbos-latest` / `hunyuan-t1-latest` 免费兜底 + `deepseek-v3.1` / `glm-5` / `kimi-k2.5`）、本地 `.workbuddy` / `.qwen` 凭证一键提取、Web 会话与 Coding 包月套餐聚合 |
+| **海外主流订阅 (10)** | `gemini` Google Gemini · `chatgpt` ChatGPT / Codex CLI<br>`claude` Claude Pro / Max · `copilot` GitHub Copilot<br>`cursor` Cursor / Windsurf · `grok` xAI SuperGrok<br>`perplexity` Perplexity Pro · `mistral` Mistral / Codestral<br>`poe` Poe Subscription · `codebuddy_global` CodeBuddy 国际版 | 支持 Google / OpenAI OAuth PKCE 授权与自动续期、`~/.gemini` / `~/.codex` / `~/.claude` 本地 CLI 凭证提取、GitHub `ghu_` Copilot 令牌自动换签 |
 
 ---
 

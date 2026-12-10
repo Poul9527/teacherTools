@@ -58,7 +58,7 @@ const NAV_ITEMS: Array<{
   {
     id: 'accounts',
     label: '订阅账号池',
-    subtitle: '绑定管理 Gemini、WorkBuddy、ChatGPT/Codex、Claude 等会员订阅与凭证续期',
+    subtitle: '绑定管理腾讯 WorkBuddy 国内教育公益版、DeepSeek、Kimi、Gemini、ChatGPT 等 22+ 平台订阅',
     icon: Layers,
   },
   {
@@ -300,9 +300,11 @@ function DashboardShell() {
                 存储驱动
               </span>
               <span className="font-mono text-emerald-300">
-                {overviewData?.storage?.driver === 'vercel-kv'
-                  ? 'Vercel KV'
-                  : 'JSON Store'}
+                {overviewData?.storage?.driver === 'turso'
+                  ? 'Turso SQLite'
+                  : overviewData?.storage?.driver === 'vercel-kv'
+                    ? 'Vercel KV'
+                    : 'JSON Store'}
               </span>
             </div>
             <div className="text-[10px] font-mono text-slate-500 truncate">

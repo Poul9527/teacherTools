@@ -11,7 +11,16 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { ProviderId } from '@/types';
-import { CopyButton, ProviderBadge, useToast } from './ui';
+import {
+  CopyButton,
+  ExtendedProviderMetadata,
+  PROVIDER_INFO,
+  ProviderBadge,
+  RegionBadge,
+  getProviderVisual,
+  inferProviderRegion,
+  useToast,
+} from './ui';
 import type { ConsoleTabId, NavigateTabOptions } from './console-types';
 
 interface AvailableModelItem {
@@ -21,13 +30,13 @@ interface AvailableModelItem {
   activeAccounts: number;
 }
 
-const PROVIDER_FILTERS = [
+type RegionFilter = 'all' | 'cn' | 'global' | 'custom';
+
+const REGION_FILTERS: Array<{ id: RegionFilter; label: string }> = [
   { id: 'all', label: '全部模型' },
-  { id: 'gemini', label: 'Gemini' },
-  { id: 'workbuddy', label: 'WorkBuddy' },
-  { id: 'chatgpt', label: 'ChatGPT / Codex' },
-  { id: 'claude', label: 'Claude' },
-  { id: 'custom', label: '自定义渠道' },
+  { id: 'cn', label: '国内主流订阅 (CN)' },
+  { id: 'global', label: '海外主流订阅 (Global)' },
+  { id: 'custom', label: '自定义扩展' },
 ];
 
 export default function ModelsTab({
@@ -38,17 +47,22 @@ export default function ModelsTab({
   const { toast } = useToast();
 
   const [models, setModels] = useState<AvailableModelItem[]>([]);
+  const [providersMeta, setProvidersMeta] = useState<ExtendedProviderMetadata[]>(
+    []
+  );
   const [globalAliases, setGlobalAliases] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [regionFilter, setRegionFilter] = useState<RegionFilter>('all');
   const [providerFilter, setProviderFilter] = useState('all');
 
   const loadModels = useCallback(async () => {
     setLoading(true);
     try {
-      const [keysRes, extRes] = await Promise.all([
+      const [keysRes, extRes, accRes] = await Promise.all([
         fetch('/api/admin/keys', { cache: 'no-store' }),
         fetch('/api/admin/extensions', { cache: 'no-store' }),
+        fetch('/api/admin/accounts', { cache: 'no-store' }),
       ]);
       if (keysRes.ok) {
         const json = await keysRes.json();
@@ -59,6 +73,12 @@ export default function ModelsTab({
       if (extRes.ok) {
         const extJson = await extRes.json();
         setGlobalAliases(extJson?.settings?.globalModelMappings || {});
+      }
+      if (accRes.ok) {
+        const accJson = await accRes.json();
+        if (Array.isArray(accJson.providersMeta)) {
+          setProvidersMeta(accJson.providersMeta as ExtendedProviderMetadata[]);
+        }
       }
     } catch {
       toast('获取可用模型广场数据失败', 'error');
@@ -71,45 +91,65 @@ export default function ModelsTab({
     loadModels();
   }, [loadModels]);
 
+  const metaMap = useMemo(() => {
+    const map: Record<string, ExtendedProviderMetadata> = {};
+    for (const m of providersMeta) {
+      map[m.id] = m;
+    }
+    return map;
+  }, [providersMeta]);
+
+  const distinctProviders = useMemo(() => {
+    const ids = Array.from(
+      new Set([...Object.keys(PROVIDER_INFO), ...models.map((m) => String(m.provider))])
+    );
+    return ids.filter((pid) => {
+      if (regionFilter === 'all') return true;
+      return inferProviderRegion(pid, metaMap[pid]) === regionFilter;
+    });
+  }, [models, regionFilter, metaMap]);
+
   const filteredModels = useMemo(() => {
     return models.filter((m) => {
-      if (providerFilter !== 'all') {
-        if (providerFilter === 'custom') {
-          const builtIn = ['gemini', 'workbuddy', 'chatgpt', 'claude'].includes(
-            m.provider
-          );
-          if (builtIn && m.provider !== 'custom') return false;
-        } else if (m.provider !== providerFilter) {
-          return false;
-        }
+      const reg = inferProviderRegion(String(m.provider), metaMap[m.provider]);
+      if (regionFilter !== 'all' && reg !== regionFilter) {
+        return false;
+      }
+      if (providerFilter !== 'all' && m.provider !== providerFilter) {
+        return false;
       }
       if (search.trim()) {
         const q = search.toLowerCase();
+        const vis = getProviderVisual(m.provider, metaMap[m.provider]);
         return (
           m.id.toLowerCase().includes(q) ||
           String(m.provider).toLowerCase().includes(q) ||
+          vis.label.toLowerCase().includes(q) ||
           (m.owned_by || '').toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [models, providerFilter, search]);
+  }, [models, regionFilter, providerFilter, search, metaMap]);
 
   const aliasEntries = Object.entries(globalAliases);
 
   return (
     <div className="space-y-5">
       {/* Toolbar */}
-      <div className="glass-card rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="glass-card rounded-2xl p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
         <div className="flex flex-wrap items-center gap-1.5">
-          {PROVIDER_FILTERS.map((f) => {
-            const active = providerFilter === f.id;
+          {REGION_FILTERS.map((f) => {
+            const active = regionFilter === f.id;
             return (
               <button
                 key={f.id}
                 type="button"
-                onClick={() => setProviderFilter(f.id)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-medium transition-all ${
+                onClick={() => {
+                  setRegionFilter(f.id);
+                  setProviderFilter('all');
+                }}
+                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
                   active
                     ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
                     : 'bg-slate-900/70 text-slate-400 border border-slate-800 hover:text-slate-200'
@@ -119,6 +159,19 @@ export default function ModelsTab({
               </button>
             );
           })}
+
+          <select
+            value={providerFilter}
+            onChange={(e) => setProviderFilter(e.target.value)}
+            className="rounded-xl border border-slate-800 bg-slate-950/90 px-3 py-1.5 text-xs text-slate-200 focus:border-cyan-500 focus:outline-none max-w-[200px]"
+          >
+            <option value="all">全部平台 ({distinctProviders.length})</option>
+            {distinctProviders.map((pid) => (
+              <option key={pid} value={pid}>
+                {getProviderVisual(pid, metaMap[pid]).label}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="flex items-center gap-2.5">
@@ -128,7 +181,7 @@ export default function ModelsTab({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="搜索模型 ID 或渠道..."
+              placeholder="搜索模型 ID 或平台名称..."
               className="w-full rounded-xl border border-slate-800 bg-slate-950/90 pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
             />
           </div>
@@ -179,6 +232,8 @@ export default function ModelsTab({
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         {filteredModels.map((item) => {
           const online = item.activeAccounts > 0;
+          const meta = metaMap[item.provider];
+          const reg = inferProviderRegion(String(item.provider), meta);
           return (
             <div
               key={`${item.provider}-${item.id}`}
@@ -186,9 +241,12 @@ export default function ModelsTab({
             >
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <ProviderBadge provider={item.provider} />
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <ProviderBadge provider={item.provider} meta={meta} short />
+                    <RegionBadge region={reg} />
+                  </div>
                   <span
-                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium shrink-0 ${
                       online
                         ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                         : 'border-slate-700 bg-slate-800/70 text-slate-400'
@@ -220,16 +278,19 @@ export default function ModelsTab({
                 </div>
 
                 <div className="flex flex-wrap gap-1 pt-1">
-                  {['OpenAI /v1', 'Anthropic /v1/messages', 'Codex /v1/responses', 'Gemini /v1beta'].map(
-                    (proto) => (
-                      <span
-                        key={proto}
-                        className="rounded bg-slate-900/90 border border-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-400"
-                      >
-                        {proto}
-                      </span>
-                    )
-                  )}
+                  {[
+                    'OpenAI /v1',
+                    'Anthropic /v1/messages',
+                    'Codex /v1/responses',
+                    'Gemini /v1beta',
+                  ].map((proto) => (
+                    <span
+                      key={proto}
+                      className="rounded bg-slate-900/90 border border-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-400"
+                    >
+                      {proto}
+                    </span>
+                  ))}
                 </div>
               </div>
 
@@ -255,7 +316,7 @@ export default function ModelsTab({
 
       {!loading && filteredModels.length === 0 && (
         <div className="glass-card rounded-2xl p-10 text-center text-xs text-slate-400">
-          未找到匹配的模型。您可以在「订阅账号池」为账号补充模型标签，或在「扩展与设置」注册新的自定义渠道。
+          未找到匹配的模型。您可以在「订阅账号池」绑定 22+ 国内外平台订阅，或在「扩展与设置」注册新的自定义渠道。
         </div>
       )}
     </div>

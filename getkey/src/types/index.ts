@@ -1,8 +1,26 @@
 export type ProviderId =
+  | 'workbuddy'
+  | 'deepseek'
+  | 'kimi'
+  | 'glm'
+  | 'qwen'
+  | 'doubao'
+  | 'minimax'
+  | 'ernie'
+  | 'spark'
+  | 'stepfun'
+  | 'yi'
+  | 'baichuan'
   | 'gemini'
   | 'chatgpt'
-  | 'workbuddy'
   | 'claude'
+  | 'copilot'
+  | 'cursor'
+  | 'grok'
+  | 'perplexity'
+  | 'mistral'
+  | 'poe'
+  | 'codebuddy_global'
   | 'custom'
   | (string & {});
 
@@ -227,6 +245,10 @@ export interface ProviderMetadata {
   supportedAuthMethods: SupportedAuthMethodSpec[];
   defaultModels: string[];
   docsTip: string;
+  region?: 'cn' | 'global' | 'custom';
+  category?: string;
+  portalUrl?: string;
+  cliExtractCommand?: string;
 }
 
 export interface SubscriptionProviderAdapter {

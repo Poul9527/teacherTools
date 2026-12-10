@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Layers,
   KeyRound,
@@ -19,11 +19,16 @@ import {
 } from 'lucide-react';
 import {
   CopyButton,
+  ExtendedProviderMetadata,
   PROVIDER_INFO,
   ProtocolBadge,
   ProviderBadge,
+  RegionBadge,
   formatDateTime,
   formatTokens,
+  getProviderVisual,
+  getStorageDriverLabel,
+  inferProviderRegion,
   useOrigin,
   useToast,
 } from './ui';
@@ -41,14 +46,22 @@ interface NormalizedProviderStat {
   tokens: number;
 }
 
-function normalizeProviderBreakdown(raw: unknown): Record<string, NormalizedProviderStat> {
-  const result: Record<string, NormalizedProviderStat> = {};
-  const defaults = ['gemini', 'workbuddy', 'chatgpt', 'claude', 'custom'];
-  for (const p of defaults) {
-    result[p] = { provider: p, total: 0, active: 0, requests: 0, tokens: 0 };
-  }
+type MatrixFilter = 'cn' | 'global' | 'active' | 'all';
 
-  if (!raw) return result;
+function normalizeProviderBreakdown(
+  raw: unknown,
+  providersMeta?: ExtendedProviderMetadata[]
+): NormalizedProviderStat[] {
+  const map: Record<string, NormalizedProviderStat> = {};
+
+  const orderedIds =
+    providersMeta && providersMeta.length > 0
+      ? providersMeta.map((m) => m.id)
+      : Object.keys(PROVIDER_INFO);
+
+  for (const pid of orderedIds) {
+    map[pid] = { provider: pid, total: 0, active: 0, requests: 0, tokens: 0 };
+  }
 
   if (Array.isArray(raw)) {
     for (const item of raw) {
@@ -59,15 +72,12 @@ function normalizeProviderBreakdown(raw: unknown): Record<string, NormalizedProv
       const active = Number(obj.active ?? obj.activeAccounts ?? total);
       const requests = Number(obj.requests ?? obj.totalRequests ?? 0);
       const tokens = Number(obj.tokens ?? obj.totalTokens ?? 0);
-      result[pid] = { provider: pid, total, active, requests, tokens };
+      map[pid] = { provider: pid, total, active, requests, tokens };
     }
-    return result;
-  }
-
-  if (typeof raw === 'object') {
+  } else if (raw && typeof raw === 'object') {
     for (const [pid, val] of Object.entries(raw as Record<string, unknown>)) {
       if (typeof val === 'number') {
-        result[pid] = {
+        map[pid] = {
           provider: pid,
           total: val,
           active: val,
@@ -80,12 +90,12 @@ function normalizeProviderBreakdown(raw: unknown): Record<string, NormalizedProv
         const active = Number(obj.active ?? obj.activeAccounts ?? total);
         const requests = Number(obj.requests ?? obj.totalRequests ?? 0);
         const tokens = Number(obj.tokens ?? obj.totalTokens ?? 0);
-        result[pid] = { provider: pid, total, active, requests, tokens };
+        map[pid] = { provider: pid, total, active, requests, tokens };
       }
     }
   }
 
-  return result;
+  return Object.values(map);
 }
 
 export default function OverviewTab({
@@ -110,6 +120,7 @@ export default function OverviewTab({
     demoApiKey: string;
   } | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [matrixFilter, setMatrixFilter] = useState<MatrixFilter>('cn');
 
   const stats = data?.stats || {
     totalAccounts: 0,
@@ -121,7 +132,30 @@ export default function OverviewTab({
     totalTokens: 0,
   };
 
-  const breakdown = normalizeProviderBreakdown(stats.providerBreakdown);
+  const providersMeta = (data?.providersMeta || []) as ExtendedProviderMetadata[];
+  const metaMap = useMemo(() => {
+    const m: Record<string, ExtendedProviderMetadata> = {};
+    for (const item of providersMeta) {
+      m[item.id] = item;
+    }
+    return m;
+  }, [providersMeta]);
+
+  const breakdownList = useMemo(
+    () => normalizeProviderBreakdown(stats.providerBreakdown, providersMeta),
+    [stats.providerBreakdown, providersMeta]
+  );
+
+  const filteredMatrix = useMemo(() => {
+    return breakdownList.filter((item) => {
+      const reg = inferProviderRegion(item.provider, metaMap[item.provider]);
+      if (matrixFilter === 'cn') return reg === 'cn';
+      if (matrixFilter === 'global') return reg === 'global';
+      if (matrixFilter === 'active') return item.total > 0;
+      return true;
+    });
+  }, [breakdownList, matrixFilter, metaMap]);
+
   const storage = data?.storage;
   const recentLogs = data?.recentLogs || [];
 
@@ -142,7 +176,7 @@ export default function OverviewTab({
         accountsAdded: Number(json.accountsAdded ?? 0),
         demoApiKey: String(json.demoApiKey || ''),
       });
-      toast('演示沙箱订阅渠道与测试 API Key 已就绪！', 'success');
+      toast('腾讯 WorkBuddy 教育公益版与国内外沙箱渠道已就绪！', 'success');
       onDataChanged();
     } catch {
       toast('网络请求失败，请重试', 'error');
@@ -213,7 +247,7 @@ export default function OverviewTab({
             </span>
           </div>
           <div className="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-xs">
-            <span className="text-emerald-400">支持多号轮询与故障切号</span>
+            <span className="text-emerald-400">22+ 国内外平台统一池化</span>
             <span className="text-cyan-300">管理 →</span>
           </div>
         </div>
@@ -303,21 +337,21 @@ export default function OverviewTab({
       </div>
 
       {/* One-Click Quick Experience Card */}
-      <div className="rounded-2xl border border-cyan-500/35 bg-gradient-to-r from-cyan-950/50 via-slate-900/90 to-indigo-950/50 p-5 sm:p-6 shadow-xl">
+      <div className="rounded-2xl border border-emerald-500/35 bg-gradient-to-r from-emerald-950/50 via-slate-900/90 to-indigo-950/50 p-5 sm:p-6 shadow-xl">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold text-cyan-300">
-              <Sparkles className="w-4 h-4 text-cyan-400" />
-              零配置一键快速体验沙箱 (Instant Relay Sandbox)
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-300">
+              <Sparkles className="w-4 h-4 text-emerald-400" />
+              零配置一键快速体验沙箱 (CN WorkBuddy 教育公益版 + 国内外全栈演示)
             </div>
             <h3 className="text-base sm:text-lg font-bold text-white">
-              新部署还没录入真实订阅？1 秒注入 Gemini + WorkBuddy + ChatGPT 演示渠道与测试密钥
+              1 秒注入「腾讯 WorkBuddy 教育公益版 + DeepSeek + Kimi + Gemini + ChatGPT + Claude」演示号池与测试 Key
             </h3>
             <p className="text-xs sm:text-sm text-slate-300/90 leading-relaxed">
-              自动创建 3 条高仿真沙箱订阅通道（<code className="text-cyan-300">mock://gemini</code>、
-              <code className="text-emerald-300">mock://workbuddy</code>、
-              <code className="text-indigo-300">mock://chatgpt</code>）及一枚可用{' '}
-              <code className="text-amber-300">sk-gk-...</code> 测试令牌，即刻验证四大 Agent 协议与 SSE 流式转发全链路！
+              即刻体验国内教师教育公益版模型（<code className="text-emerald-300">hunyuan-turbos-latest</code>、
+              <code className="text-emerald-300">deepseek-v3.1</code>、
+              <code className="text-cyan-300">kimi-k2.5</code>、
+              <code className="text-cyan-300">glm-5</code>）及海外旗舰模型在四大 Agent 协议下的 SSE 流式转发！
             </p>
           </div>
 
@@ -326,7 +360,7 @@ export default function OverviewTab({
               type="button"
               onClick={handleSeedDemo}
               disabled={seeding}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 disabled:opacity-50 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-cyan-500/20 transition-all"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-600 hover:from-emerald-400 hover:to-cyan-500 disabled:opacity-50 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-emerald-500/20 transition-all"
             >
               <Sparkles className="w-4 h-4" />
               {seeding
@@ -345,11 +379,11 @@ export default function OverviewTab({
         </div>
 
         {seededResult && (
-          <div className="mt-4 pt-4 border-t border-cyan-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-slate-950/75 border border-emerald-500/30 p-3.5">
+          <div className="mt-4 pt-4 border-t border-emerald-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-slate-950/75 border border-emerald-500/30 p-3.5">
             <div className="flex flex-wrap items-center gap-2.5 text-xs">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
               <span className="text-emerald-200 font-medium">
-                沙箱已就绪（新增 {seededResult.accountsAdded} 个渠道），测试 API Key:
+                沙箱已就绪（同步/新增 {seededResult.accountsAdded} 个渠道），测试 API Key:
               </span>
               <code className="rounded bg-slate-900 border border-slate-700 px-2 py-1 font-mono text-cyan-300">
                 {seededResult.demoApiKey}
@@ -445,36 +479,56 @@ export default function OverviewTab({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Provider Matrix (2 cols) */}
         <div className="lg:col-span-2 glass-card rounded-2xl p-5 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold text-white">
-                多平台订阅号池分布矩阵
+                国内外 22+ 订阅平台分布矩阵
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                实时统计各订阅平台的在线节点、请求分发量与默认覆盖模型
+                按国内主流 (CN) 与海外主流 (Global) 分区查看号池节点与默认覆盖模型
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('accounts')}
-              className="text-xs text-cyan-300 hover:text-cyan-200 font-medium"
-            >
-              管理全部号池 →
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'cn', label: '国内订阅 (12)' },
+                  { id: 'global', label: '海外订阅 (10)' },
+                  { id: 'active', label: '仅已绑定' },
+                  { id: 'all', label: '全部' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setMatrixFilter(tab.id)}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-all ${
+                    matrixFilter === tab.id
+                      ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
+                      : 'bg-slate-900 text-slate-400 border border-slate-800 hover:text-slate-200'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {Object.values(breakdown).map((item) => {
-              const visual = PROVIDER_INFO[item.provider];
-              const models = visual?.defaultModels || [];
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[420px] overflow-y-auto pr-1">
+            {filteredMatrix.map((item) => {
+              const meta = metaMap[item.provider];
+              const vis = getProviderVisual(item.provider, meta);
+              const models = vis.defaultModels;
               return (
                 <div
                   key={item.provider}
-                  className="rounded-xl border border-slate-800/90 bg-slate-950/65 p-4 flex flex-col justify-between gap-3"
+                  className="rounded-xl border border-slate-800/90 bg-slate-950/65 p-3.5 flex flex-col justify-between gap-2.5"
                 >
-                  <div className="flex items-center justify-between">
-                    <ProviderBadge provider={item.provider} />
-                    <span className="text-xs font-mono text-slate-300">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <ProviderBadge provider={item.provider} meta={meta} short />
+                      <RegionBadge region={vis.region} />
+                    </div>
+                    <span className="text-xs font-mono text-slate-300 shrink-0">
                       <strong className="text-emerald-400">{item.active}</strong> /{' '}
                       {item.total} 在线
                     </span>
@@ -485,13 +539,13 @@ export default function OverviewTab({
                       {models.slice(0, 3).map((m) => (
                         <span
                           key={m}
-                          className="rounded bg-slate-900 border border-slate-800 px-1.5 py-0.5 text-[11px] font-mono text-slate-400"
+                          className="rounded bg-slate-900 border border-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-400"
                         >
                           {m}
                         </span>
                       ))}
                       {models.length > 3 && (
-                        <span className="text-[11px] text-slate-500 px-1">
+                        <span className="text-[10px] text-slate-500 px-1">
                           +{models.length - 3}
                         </span>
                       )}
@@ -511,33 +565,36 @@ export default function OverviewTab({
                       onClick={() => onNavigateTab('accounts')}
                       className="text-cyan-400 hover:text-cyan-300"
                     >
-                      配置
+                      绑定 →
                     </button>
                   </div>
                 </div>
               );
             })}
+            {filteredMatrix.length === 0 && (
+              <div className="sm:col-span-2 py-8 text-center text-xs text-slate-400">
+                当前尚未绑定任何活跃订阅，可点击上方「一键初始化演示沙箱」或「绑定真实订阅」。
+              </div>
+            )}
           </div>
         </div>
 
         {/* Storage Engine & System Strategy Card (1 col) */}
         <div className="glass-card rounded-2xl p-5 flex flex-col justify-between space-y-5">
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Database className="w-4 h-4 text-emerald-400" />
-                <h3 className="text-sm font-semibold text-white">存储与路由引擎状态</h3>
+                <Database className="w-4 h-4 text-emerald-400 shrink-0" />
+                <h3 className="text-sm font-semibold text-white">存储与路由引擎</h3>
               </div>
               <span
                 className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                  storage?.driver === 'vercel-kv'
+                  storage?.persistent
                     ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
                     : 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300'
                 }`}
               >
-                {storage?.driver === 'vercel-kv'
-                  ? 'Vercel KV 持久化'
-                  : '本地/Serverless JSON 存储'}
+                {getStorageDriverLabel(storage?.driver)}
               </span>
             </div>
 
@@ -555,7 +612,9 @@ export default function OverviewTab({
                     storage?.persistent ? 'text-emerald-400' : 'text-amber-300'
                   }
                 >
-                  {storage?.persistent ? '已开启永久持久化' : '临时文件 (/tmp) + 内存缓存'}
+                  {storage?.persistent
+                    ? '已开启云端永久持久化'
+                    : '临时文件 (/tmp) + 内存缓存'}
                 </span>
               </div>
               <div className="flex items-center justify-between">
@@ -593,7 +652,7 @@ export default function OverviewTab({
               onClick={() => onNavigateTab('extensions')}
               className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/60 hover:bg-slate-900 px-4 py-2 text-xs text-slate-400 hover:text-slate-200 transition-all"
             >
-              配置负载均衡、插件与 Vercel 环境变量 →
+              配置负载均衡、插件与环境变量 →
             </button>
           </div>
         </div>
@@ -674,7 +733,11 @@ export default function OverviewTab({
                     </td>
                     <td className="py-2.5 px-3 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
-                        <ProviderBadge provider={log.provider} short />
+                        <ProviderBadge
+                          provider={log.provider}
+                          meta={metaMap[log.provider]}
+                          short
+                        />
                         <span className="text-slate-300 truncate max-w-[140px]">
                           {log.accountName}
                         </span>

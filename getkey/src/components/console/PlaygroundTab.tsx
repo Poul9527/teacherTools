@@ -68,7 +68,7 @@ export default function PlaygroundTab({
   const [availableModels, setAvailableModels] = useState<AvailableModelItem[]>([]);
   const [apiKeyInput, setApiKeyInput] = useState<string>('');
   const [protocol, setProtocol] = useState<PlaygroundProtocol>('openai_chat');
-  const [model, setModel] = useState<string>('workbuddy-claude-3.7-sonnet');
+  const [model, setModel] = useState<string>('hunyuan-turbos-latest');
   const [streamEnabled, setStreamEnabled] = useState<boolean>(true);
   const [systemPrompt, setSystemPrompt] = useState<string>('');
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
@@ -825,7 +825,7 @@ export default function PlaygroundTab({
               type="text"
               value={model}
               onChange={(e) => setModel(e.target.value)}
-              placeholder="例如 workbuddy-claude-3.7-sonnet 或 gemini-2.5-flash"
+              placeholder="例如 hunyuan-turbos-latest、deepseek-v3.1 或 gemini-2.5-flash"
               className="w-full rounded-xl border border-slate-800 bg-slate-950/90 px-3 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
             />
           </div>

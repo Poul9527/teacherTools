@@ -23,35 +23,37 @@ import {
 import type {
   AuthMethod,
   ProviderId,
-  ProviderMetadata,
   SubscriptionAccount,
   SubscriptionCredentials,
 } from '@/types';
 import {
   AccountStatusBadge,
   CopyButton,
+  ExtendedProviderMetadata,
   Modal,
   PROVIDER_INFO,
   ProviderBadge,
+  ProviderRegion,
+  RegionBadge,
   formatDateTime,
   formatTokens,
   getProviderVisual,
+  inferProviderRegion,
   useToast,
 } from './ui';
 
 type OnboardingMode = 'oauth' | 'import' | 'manual';
+type RegionFilter = 'all' | 'cn' | 'global' | 'custom';
 
 interface SanitizedAccount extends SubscriptionAccount {
   maskedSummary?: string;
 }
 
-const FILTER_PILLS: Array<{ id: string; label: string }> = [
-  { id: 'all', label: '全部' },
-  { id: 'gemini', label: 'Gemini 订阅' },
-  { id: 'workbuddy', label: 'WorkBuddy 订阅' },
-  { id: 'chatgpt', label: 'ChatGPT / Codex 订阅' },
-  { id: 'claude', label: 'Claude 订阅' },
-  { id: 'custom', label: '自定义渠道' },
+const REGION_TABS: Array<{ id: RegionFilter; label: string }> = [
+  { id: 'all', label: '全部平台' },
+  { id: 'cn', label: '国内主流订阅 (CN)' },
+  { id: 'global', label: '海外主流订阅 (Global)' },
+  { id: 'custom', label: '自定义扩展' },
 ];
 
 export default function AccountsTab({
@@ -66,8 +68,13 @@ export default function AccountsTab({
   const { toast } = useToast();
 
   const [accounts, setAccounts] = useState<SanitizedAccount[]>([]);
-  const [providersMeta, setProvidersMeta] = useState<ProviderMetadata[]>([]);
+  const [providersMeta, setProvidersMeta] = useState<ExtendedProviderMetadata[]>(
+    []
+  );
   const [loading, setLoading] = useState(true);
+
+  // List filter state
+  const [regionFilter, setRegionFilter] = useState<RegionFilter>('all');
   const [filterProvider, setFilterProvider] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -81,18 +88,24 @@ export default function AccountsTab({
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
-  const [editingAccount, setEditingAccount] = useState<SanitizedAccount | null>(null);
+  const [editingAccount, setEditingAccount] = useState<SanitizedAccount | null>(
+    null
+  );
+  const [modalRegionTab, setModalRegionTab] = useState<RegionFilter>('cn');
+  const [modalProviderSearch, setModalProviderSearch] = useState('');
   const [mode, setMode] = useState<OnboardingMode>('oauth');
 
   // Form state
-  const [provider, setProvider] = useState<ProviderId>('gemini');
+  const [provider, setProvider] = useState<ProviderId>('workbuddy');
   const [authMethod, setAuthMethod] = useState<AuthMethod>('oauth_callback');
   const [name, setName] = useState('');
   const [accountEmail, setAccountEmail] = useState('');
   const [planTier, setPlanTier] = useState('');
   const [weight, setWeight] = useState<number>(10);
   const [priority, setPriority] = useState<number>(1);
-  const [models, setModels] = useState<string[]>(PROVIDER_INFO.gemini.defaultModels);
+  const [models, setModels] = useState<string[]>(
+    PROVIDER_INFO.workbuddy.defaultModels
+  );
   const [newModelInput, setNewModelInput] = useState('');
   const [credentials, setCredentials] = useState<SubscriptionCredentials>({});
   const [extraHeadersText, setExtraHeadersText] = useState('');
@@ -124,7 +137,7 @@ export default function AccountsTab({
         const json = await res.json();
         setAccounts(Array.isArray(json.accounts) ? json.accounts : []);
         if (Array.isArray(json.providersMeta)) {
-          setProvidersMeta(json.providersMeta);
+          setProvidersMeta(json.providersMeta as ExtendedProviderMetadata[]);
         }
       }
     } catch {
@@ -138,27 +151,92 @@ export default function AccountsTab({
     loadAccounts();
   }, [loadAccounts]);
 
+  const metaById = useMemo(() => {
+    const map: Record<string, ExtendedProviderMetadata> = {};
+    for (const m of providersMeta) {
+      map[m.id] = m;
+    }
+    return map;
+  }, [providersMeta]);
+
+  const selectableProviders = useMemo<ExtendedProviderMetadata[]>(() => {
+    if (providersMeta.length > 0) {
+      // Ensure any built-in fallback fields are merged smoothly
+      const seen = new Set(providersMeta.map((m) => m.id));
+      const extras = Object.values(PROVIDER_INFO)
+        .filter((info) => !seen.has(info.id))
+        .map(
+          (info): ExtendedProviderMetadata => ({
+            id: info.id,
+            name: info.label,
+            badge: info.badge,
+            accentColor: 'cyan',
+            description: '',
+            supportedAuthMethods: [],
+            defaultModels: info.defaultModels,
+            docsTip: '',
+            region: info.region,
+            category: info.category,
+            portalUrl: info.portalUrl,
+            cliExtractCommand: info.cliExtractCommand,
+          })
+        );
+      return [...providersMeta, ...extras];
+    }
+    return Object.values(PROVIDER_INFO).map((info) => ({
+      id: info.id,
+      name: info.label,
+      badge: info.badge,
+      accentColor: 'cyan',
+      description: '',
+      supportedAuthMethods: [],
+      defaultModels: info.defaultModels,
+      docsTip: '',
+      region: info.region,
+      category: info.category,
+      portalUrl: info.portalUrl,
+      cliExtractCommand: info.cliExtractCommand,
+    }));
+  }, [providersMeta]);
+
   const getDefaultModelsForProvider = useCallback(
     (pid: string): string[] => {
-      const found = providersMeta.find((m) => m.id === pid);
+      const found = selectableProviders.find((m) => m.id === pid);
       if (found?.defaultModels?.length) return [...found.defaultModels];
       return [...(PROVIDER_INFO[pid]?.defaultModels || ['custom-model-v1'])];
     },
-    [providersMeta]
+    [selectableProviders]
   );
 
   const openCreateModal = useCallback(
-    (defaultProvider: ProviderId = 'gemini') => {
+    (defaultProvider?: ProviderId) => {
+      const targetPid: ProviderId =
+        defaultProvider && defaultProvider !== 'all'
+          ? defaultProvider
+          : regionFilter === 'global'
+            ? 'gemini'
+            : regionFilter === 'custom'
+              ? 'custom'
+              : 'workbuddy';
+      const targetRegion: ProviderRegion = inferProviderRegion(
+        String(targetPid),
+        metaById[String(targetPid)]
+      );
+
       setEditingAccount(null);
-      setProvider(defaultProvider);
+      setProvider(targetPid);
+      setModalRegionTab(targetRegion);
+      setModalProviderSearch('');
       setAuthMethod('oauth_callback');
-      setMode(defaultProvider === 'custom' ? 'manual' : 'oauth');
+      setMode(targetPid === 'custom' ? 'manual' : 'oauth');
       setName('');
       setAccountEmail('');
-      setPlanTier('');
+      setPlanTier(
+        targetPid === 'workbuddy' ? '教师教育公益版 (2000积分/月 + 混元免费)' : ''
+      );
       setWeight(10);
       setPriority(1);
-      setModels(getDefaultModelsForProvider(defaultProvider));
+      setModels(getDefaultModelsForProvider(String(targetPid)));
       setNewModelInput('');
       setCredentials({});
       setExtraHeadersText('');
@@ -169,19 +247,22 @@ export default function AccountsTab({
       setImportSummary('');
       setModalOpen(true);
     },
-    [getDefaultModelsForProvider]
+    [getDefaultModelsForProvider, metaById, regionFilter]
   );
 
   useEffect(() => {
     if (initialOpenModal) {
-      openCreateModal('gemini');
+      openCreateModal('workbuddy');
       onClearOpenModal?.();
     }
   }, [initialOpenModal, openCreateModal, onClearOpenModal]);
 
   const openEditModal = (acc: SanitizedAccount) => {
+    const reg = inferProviderRegion(String(acc.provider), metaById[acc.provider]);
     setEditingAccount(acc);
     setProvider(acc.provider);
+    setModalRegionTab(reg);
+    setModalProviderSearch('');
     setAuthMethod(acc.authMethod || 'api_key');
     setMode('manual');
     setName(acc.name);
@@ -209,7 +290,12 @@ export default function AccountsTab({
   const handleSelectProviderInModal = (pid: ProviderId) => {
     setProvider(pid);
     if (!editingAccount) {
-      setModels(getDefaultModelsForProvider(pid));
+      setModels(getDefaultModelsForProvider(String(pid)));
+      if (pid === 'workbuddy') {
+        setPlanTier('教师教育公益版 (2000积分/月 + 混元免费)');
+      } else if (planTier.includes('教师教育公益版')) {
+        setPlanTier('');
+      }
     }
     setOauthBuildResult(null);
     setOauthSuccessBanner('');
@@ -232,17 +318,24 @@ export default function AccountsTab({
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || json?.ok === false) {
-        toast(json?.error || '生成 OAuth 授权地址失败', 'error');
+        toast(
+          json?.error || '该渠道建议使用 cURL / Cookie / JSON 导入或手动录入凭证',
+          'info'
+        );
         return;
       }
       const payload = json.data || json;
       setOauthBuildResult({
         url: String(payload.url || ''),
         state: payload.state ? String(payload.state) : undefined,
-        codeVerifier: payload.codeVerifier ? String(payload.codeVerifier) : undefined,
-        instructions: payload.instructions ? String(payload.instructions) : undefined,
+        codeVerifier: payload.codeVerifier
+          ? String(payload.codeVerifier)
+          : undefined,
+        instructions: payload.instructions
+          ? String(payload.instructions)
+          : undefined,
       });
-      toast('已生成官方登录授权链接，请完成第 1 步与第 2 步', 'info');
+      toast('已生成官方登录授权引导，请完成第 1 步与第 2 步', 'info');
     } catch {
       toast('请求 OAuth 接口异常', 'error');
     } finally {
@@ -252,7 +345,7 @@ export default function AccountsTab({
 
   const handleExchangeCallback = async () => {
     if (!callbackInput.trim()) {
-      toast('请先粘贴授权回调 URL 或 Authorization Code', 'error');
+      toast('请先粘贴授权回调 URL、Code 或提取到的 Token', 'error');
       return;
     }
     setExchanging(true);
@@ -298,13 +391,13 @@ export default function AccountsTab({
       if (tier) setPlanTier(String(tier));
       setAuthMethod('oauth_callback');
       if (!name.trim()) {
-        const pLabel = getProviderVisual(provider).shortLabel;
-        setName(email ? `${pLabel} (${email})` : `${pLabel} OAuth 订阅账号`);
+        const pLabel = getProviderVisual(provider, metaById[provider]).shortLabel;
+        setName(email ? `${pLabel} (${email})` : `${pLabel} 授权订阅`);
       }
       setOauthSuccessBanner(
-        `授权凭证提取成功${email ? ` · 识别账号 ${email}` : ''}${tier ? ` (${tier})` : ''}，点击下方保存即可入池！`
+        `授权凭证提取成功${email ? ` · 识别账号 ${email}` : ''}${tier ? ` (${tier})` : ''}，点击右下角保存即可入池！`
       );
-      toast('OAuth 回调换取凭证成功，已自动填充！', 'success');
+      toast('授权凭证已自动填充！', 'success');
     } catch {
       toast('解析授权回调失败', 'error');
     } finally {
@@ -314,7 +407,7 @@ export default function AccountsTab({
 
   const handleParseCredential = async () => {
     if (!rawImportInput.trim()) {
-      toast('请粘贴 cURL 命令、Cookie 或凭证 JSON', 'error');
+      toast('请粘贴 cURL 命令、Cookie 或本地客户端凭证 JSON', 'error');
       return;
     }
     setParsingImport(true);
@@ -349,9 +442,13 @@ export default function AccountsTab({
       }
 
       if (json.detectedProvider && typeof json.detectedProvider === 'string') {
-        setProvider(json.detectedProvider as ProviderId);
+        const detectedPid = json.detectedProvider as ProviderId;
+        setProvider(detectedPid);
+        setModalRegionTab(
+          inferProviderRegion(String(detectedPid), metaById[detectedPid])
+        );
         if (!editingAccount) {
-          setModels(getDefaultModelsForProvider(json.detectedProvider));
+          setModels(getDefaultModelsForProvider(String(detectedPid)));
         }
       }
       if (json.accountEmail) setAccountEmail(String(json.accountEmail));
@@ -363,8 +460,10 @@ export default function AccountsTab({
       );
       setImportSummary(summary);
       if (!name.trim()) {
-        const targetPid = json.detectedProvider || provider;
-        setName(`${getProviderVisual(targetPid).shortLabel} 导入订阅`);
+        const targetPid = String(json.detectedProvider || provider);
+        setName(
+          `${getProviderVisual(targetPid, metaById[targetPid]).shortLabel} 导入订阅`
+        );
       }
       toast('凭证智能解析完成，字段已自动填充！', 'success');
     } catch {
@@ -375,19 +474,23 @@ export default function AccountsTab({
   };
 
   const handleFillMockSandbox = () => {
-    const visual = getProviderVisual(provider);
+    const visual = getProviderVisual(provider, metaById[provider]);
     setCredentials({
       baseUrl: `mock://${provider}`,
       accessToken: `mock-sandbox-${provider}-token`,
       raw: 'mock',
     });
-    setPlanTier('Pro Sandbox (沙箱模拟)');
+    setPlanTier(
+      provider === 'workbuddy'
+        ? '教师教育公益版 (2000积分/月 + 混元免费 · 沙箱)'
+        : `${visual.shortLabel} Pro 沙箱`
+    );
     setAccountEmail(`sandbox@${provider}.local`);
     if (!name.trim()) {
       setName(`${visual.shortLabel} 沙箱测试通道`);
     }
     if (models.length === 0) {
-      setModels(getDefaultModelsForProvider(provider));
+      setModels(getDefaultModelsForProvider(String(provider)));
     }
     toast(`已填入 mock://${provider} 沙箱凭证，可直接保存并测试流式输出`, 'info');
   };
@@ -395,7 +498,8 @@ export default function AccountsTab({
   /* ==================== Save / Update / Actions ==================== */
 
   const handleSaveAccount = async () => {
-    let parsedHeaders: Record<string, string> | undefined = credentials.extraHeaders;
+    let parsedHeaders: Record<string, string> | undefined =
+      credentials.extraHeaders;
     if (extraHeadersText.trim()) {
       try {
         const obj = JSON.parse(extraHeadersText.trim());
@@ -410,10 +514,10 @@ export default function AccountsTab({
       parsedHeaders = undefined;
     }
 
+    const visual = getProviderVisual(provider, metaById[provider]);
     const payload = {
       name:
-        name.trim() ||
-        `${getProviderVisual(provider).shortLabel} 订阅 #${accounts.length + 1}`,
+        name.trim() || `${visual.shortLabel} 订阅 #${accounts.length + 1}`,
       provider,
       authMethod,
       accountEmail: accountEmail.trim() || undefined,
@@ -421,7 +525,9 @@ export default function AccountsTab({
       weight: Number(weight) > 0 ? Number(weight) : 10,
       priority: Number.isFinite(Number(priority)) ? Number(priority) : 1,
       models:
-        models.length > 0 ? models : getDefaultModelsForProvider(provider),
+        models.length > 0
+          ? models
+          : getDefaultModelsForProvider(String(provider)),
       credentials: {
         ...credentials,
         extraHeaders: parsedHeaders,
@@ -545,7 +651,7 @@ export default function AccountsTab({
       const json = await res.json().catch(() => ({}));
       if (res.ok && json?.ok !== false) {
         toast(
-          `演示沙箱已注入（测试 Key: ${json.demoApiKey || '已生成'}）`,
+          `演示沙箱已注入（含腾讯 WorkBuddy 教育公益版等渠道 · Key: ${json.demoApiKey || '已生成'}）`,
           'success'
         );
         await loadAccounts();
@@ -558,53 +664,62 @@ export default function AccountsTab({
     }
   };
 
-  /* ==================== Filtered Accounts & Meta ==================== */
+  /* ==================== Filtered Accounts & Modal Platform List ==================== */
+
+  const providersInListRegion = useMemo(() => {
+    return selectableProviders.filter((m) => {
+      if (regionFilter === 'all') return true;
+      return inferProviderRegion(m.id, m) === regionFilter;
+    });
+  }, [selectableProviders, regionFilter]);
 
   const filteredAccounts = useMemo(() => {
     return accounts.filter((acc) => {
-      if (filterProvider !== 'all') {
-        if (filterProvider === 'custom') {
-          const isBuiltIn = ['gemini', 'workbuddy', 'chatgpt', 'claude'].includes(
-            acc.provider
-          );
-          if (isBuiltIn && acc.provider !== 'custom') return false;
-        } else if (acc.provider !== filterProvider) {
-          return false;
-        }
+      const accRegion = inferProviderRegion(acc.provider, metaById[acc.provider]);
+      if (regionFilter !== 'all' && accRegion !== regionFilter) {
+        return false;
+      }
+      if (filterProvider !== 'all' && acc.provider !== filterProvider) {
+        return false;
       }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
+        const visual = getProviderVisual(acc.provider, metaById[acc.provider]);
         const hit =
           acc.name.toLowerCase().includes(q) ||
+          visual.label.toLowerCase().includes(q) ||
           (acc.accountEmail || '').toLowerCase().includes(q) ||
           acc.provider.toLowerCase().includes(q) ||
+          (acc.planTier || '').toLowerCase().includes(q) ||
           acc.models.some((m) => m.toLowerCase().includes(q));
         if (!hit) return false;
       }
       return true;
     });
-  }, [accounts, filterProvider, searchQuery]);
+  }, [accounts, regionFilter, filterProvider, searchQuery, metaById]);
 
-  const selectableProviders = useMemo(() => {
-    if (providersMeta.length > 0) return providersMeta;
-    return (['gemini', 'workbuddy', 'chatgpt', 'claude', 'custom'] as const).map(
-      (id) => ({
-        id,
-        name: PROVIDER_INFO[id].label,
-        badge: PROVIDER_INFO[id].shortLabel,
-        accentColor: 'cyan',
-        description: '',
-        supportedAuthMethods: [],
-        defaultModels: PROVIDER_INFO[id].defaultModels,
-        docsTip: '',
-      })
-    );
-  }, [providersMeta]);
+  const modalFilteredProviders = useMemo(() => {
+    return selectableProviders.filter((m) => {
+      const reg = inferProviderRegion(m.id, m);
+      if (modalRegionTab !== 'all' && reg !== modalRegionTab) {
+        return false;
+      }
+      if (modalProviderSearch.trim()) {
+        const q = modalProviderSearch.toLowerCase();
+        const visual = getProviderVisual(m.id, m);
+        return (
+          m.id.toLowerCase().includes(q) ||
+          visual.label.toLowerCase().includes(q) ||
+          visual.badge.toLowerCase().includes(q) ||
+          visual.category.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [selectableProviders, modalRegionTab, modalProviderSearch]);
 
-  const currentProviderMeta = useMemo(
-    () => selectableProviders.find((p) => p.id === provider),
-    [selectableProviders, provider]
-  );
+  const currentProviderMeta = metaById[provider];
+  const currentVisual = getProviderVisual(provider, currentProviderMeta);
 
   const addModelTag = () => {
     const trimmed = newModelInput.trim();
@@ -625,27 +740,44 @@ export default function AccountsTab({
 
   return (
     <div className="space-y-5">
-      {/* Top Filter & Action Toolbar */}
-      <div className="glass-card rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        {/* Provider Filter Pills */}
+      {/* Top Region Tabs + Search & Action Toolbar */}
+      <div className="glass-card rounded-2xl p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
+        {/* Region Filter Tabs */}
         <div className="flex flex-wrap items-center gap-1.5">
-          {FILTER_PILLS.map((pill) => {
-            const active = filterProvider === pill.id;
+          {REGION_TABS.map((tab) => {
+            const active = regionFilter === tab.id;
             return (
               <button
-                key={pill.id}
+                key={tab.id}
                 type="button"
-                onClick={() => setFilterProvider(pill.id)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-medium transition-all ${
+                onClick={() => {
+                  setRegionFilter(tab.id);
+                  setFilterProvider('all');
+                }}
+                className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all ${
                   active
                     ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40 shadow'
                     : 'bg-slate-900/70 text-slate-400 border border-slate-800 hover:text-slate-200 hover:border-slate-700'
                 }`}
               >
-                {pill.label}
+                {tab.label}
               </button>
             );
           })}
+
+          {/* Platform Sub-selector */}
+          <select
+            value={filterProvider}
+            onChange={(e) => setFilterProvider(e.target.value)}
+            className="rounded-xl border border-slate-800 bg-slate-950/90 px-3 py-1.5 text-xs text-slate-200 focus:border-cyan-500 focus:outline-none max-w-[200px]"
+          >
+            <option value="all">全部平台 ({providersInListRegion.length})</option>
+            {providersInListRegion.map((m) => (
+              <option key={m.id} value={m.id}>
+                {getProviderVisual(m.id, m).label}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Right Controls */}
@@ -656,7 +788,7 @@ export default function AccountsTab({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="搜索账号名 / 邮箱 / 模型..."
+              placeholder="搜索平台 / 账号名 / 模型..."
               className="w-full sm:w-52 rounded-xl border border-slate-800 bg-slate-950/80 pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
             />
           </div>
@@ -672,7 +804,11 @@ export default function AccountsTab({
 
           <button
             type="button"
-            onClick={() => openCreateModal(filterProvider === 'all' ? 'gemini' : filterProvider)}
+            onClick={() =>
+              openCreateModal(
+                filterProvider !== 'all' ? filterProvider : undefined
+              )
+            }
             className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-cyan-500/20 transition-all"
           >
             <Plus className="w-4 h-4" />
@@ -687,22 +823,22 @@ export default function AccountsTab({
           <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center mx-auto">
             <Link2 className="w-5 h-5 text-cyan-400" />
           </div>
-          <div className="space-y-1 max-w-lg mx-auto">
+          <div className="space-y-1 max-w-xl mx-auto">
             <h3 className="text-base font-bold text-white">
               当前筛选条件下暂无订阅账号
             </h3>
             <p className="text-xs text-slate-400 leading-relaxed">
-              支持通过官方 OAuth 回调授权、浏览器 DevTools cURL / Cookie 智能解析或手动录入方式，绑定 Gemini Advanced、WorkBuddy、ChatGPT Plus/Codex 与 Claude Pro 订阅。
+              支持绑定腾讯 WorkBuddy 国内/教师教育公益版 (2000积分/月+混元免费)、DeepSeek、Kimi、智谱 GLM Coding、通义千问、豆包 Trae 等 12 大国内订阅，以及 Gemini、ChatGPT/Codex、Claude、GitHub Copilot、Cursor 等 10 大海外订阅。
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
             <button
               type="button"
-              onClick={() => openCreateModal('gemini')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-cyan-500/20"
+              onClick={() => openCreateModal('workbuddy')}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-emerald-500/20"
             >
               <Plus className="w-4 h-4" />
-              立即登录 / 绑定订阅账号
+              绑定腾讯 WorkBuddy 教育版 / 22+ 平台订阅
             </button>
             <button
               type="button"
@@ -711,7 +847,7 @@ export default function AccountsTab({
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-xs font-medium text-cyan-300"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              {seeding ? '正在注入...' : '一键注入 3 大沙箱演示渠道'}
+              {seeding ? '正在注入...' : '一键注入国内外演示沙箱渠道'}
             </button>
           </div>
         </div>
@@ -719,6 +855,8 @@ export default function AccountsTab({
         /* Account Cards Grid */
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           {filteredAccounts.map((acc) => {
+            const meta = metaById[acc.provider];
+            const reg = inferProviderRegion(acc.provider, meta);
             const isMock =
               acc.credentials?.baseUrl?.startsWith('mock://') ||
               acc.credentials?.raw === 'mock';
@@ -733,12 +871,12 @@ export default function AccountsTab({
                 key={acc.id}
                 className="glass-card glass-card-hover rounded-2xl p-5 flex flex-col justify-between space-y-4"
               >
-                {/* Card Header */}
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <ProviderBadge provider={acc.provider} />
+                        <ProviderBadge provider={acc.provider} meta={meta} />
+                        <RegionBadge region={reg} />
                         <AccountStatusBadge status={acc.status} />
                         {isMock && (
                           <span className="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-mono text-cyan-300">
@@ -746,7 +884,7 @@ export default function AccountsTab({
                           </span>
                         )}
                         {acc.planTier && (
-                          <span className="rounded-full border border-slate-700 bg-slate-800/90 px-2 py-0.5 text-[11px] text-slate-300">
+                          <span className="rounded-full border border-emerald-500/25 bg-slate-800/90 px-2 py-0.5 text-[11px] text-emerald-200">
                             {acc.planTier}
                           </span>
                         )}
@@ -755,7 +893,9 @@ export default function AccountsTab({
                         {acc.name}
                       </h4>
                       <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
-                        {acc.accountEmail && <span>账号: {acc.accountEmail}</span>}
+                        {acc.accountEmail && (
+                          <span>账号: {acc.accountEmail}</span>
+                        )}
                         <span className="font-mono">认证: {acc.authMethod}</span>
                         <span className="font-mono">
                           权重 W:{acc.weight} / 优先级 P:{acc.priority}
@@ -764,12 +904,14 @@ export default function AccountsTab({
                     </div>
                   </div>
 
-                  {/* Masked credential hint */}
                   {(acc.maskedSummary || acc.credentials?.baseUrl) && (
                     <div className="rounded-lg border border-slate-800/90 bg-slate-950/60 px-3 py-1.5 text-[11px] font-mono text-slate-400 flex flex-wrap items-center justify-between gap-2">
                       {acc.credentials?.baseUrl && (
                         <span className="truncate">
-                          Endpoint: <span className="text-cyan-300">{acc.credentials.baseUrl}</span>
+                          Endpoint:{' '}
+                          <span className="text-cyan-300">
+                            {acc.credentials.baseUrl}
+                          </span>
                         </span>
                       )}
                       {acc.maskedSummary && (
@@ -780,7 +922,6 @@ export default function AccountsTab({
                     </div>
                   )}
 
-                  {/* Model Chips */}
                   <div className="flex flex-wrap gap-1.5">
                     {acc.models.slice(0, 6).map((m) => (
                       <span
@@ -797,7 +938,6 @@ export default function AccountsTab({
                     )}
                   </div>
 
-                  {/* Inline Health Check Banner or Error */}
                   {checkInfo && (
                     <div
                       className={`rounded-xl border px-3 py-2 text-xs flex items-center justify-between gap-2 ${
@@ -827,23 +967,28 @@ export default function AccountsTab({
                   )}
                 </div>
 
-                {/* Stats & Action Footer */}
                 <div className="pt-3 border-t border-slate-800/80 space-y-3">
                   <div className="grid grid-cols-3 gap-2 text-xs">
                     <div className="rounded-lg bg-slate-950/60 px-2.5 py-1.5">
-                      <span className="text-slate-500 block text-[11px]">请求 / 成功率</span>
+                      <span className="text-slate-500 block text-[11px]">
+                        请求 / 成功率
+                      </span>
                       <span className="font-mono text-slate-200 font-semibold">
                         {totalReq} 次 ({rate}%)
                       </span>
                     </div>
                     <div className="rounded-lg bg-slate-950/60 px-2.5 py-1.5">
-                      <span className="text-slate-500 block text-[11px]">累计 Tokens</span>
+                      <span className="text-slate-500 block text-[11px]">
+                        累计 Tokens
+                      </span>
                       <span className="font-mono text-slate-200 font-semibold">
                         {formatTokens(acc.stats?.totalTokens || 0)}
                       </span>
                     </div>
                     <div className="rounded-lg bg-slate-950/60 px-2.5 py-1.5">
-                      <span className="text-slate-500 block text-[11px]">最近调用</span>
+                      <span className="text-slate-500 block text-[11px]">
+                        最近调用
+                      </span>
                       <span className="font-mono text-slate-300 text-[11px]">
                         {formatDateTime(acc.stats?.lastUsedAt)}
                       </span>
@@ -880,7 +1025,6 @@ export default function AccountsTab({
                         type="button"
                         onClick={() => handleToggleAccountStatus(acc)}
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-2.5 py-1.5 text-xs text-slate-300 transition-colors"
-                        title={acc.status === 'disabled' ? '启用通道' : '停用通道'}
                       >
                         <Power className="w-3.5 h-3.5" />
                         {acc.status === 'disabled' ? '启用' : '停用'}
@@ -915,9 +1059,13 @@ export default function AccountsTab({
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editingAccount ? `编辑订阅账号 · ${editingAccount.name}` : '登录 / 绑定多平台 AI 订阅账号'}
-        subtitle="支持官方 OAuth 授权登录回调、浏览器 cURL/Cookie/CLI JSON 一键智能解析与沙箱模拟测试"
-        maxWidth="max-w-3xl"
+        title={
+          editingAccount
+            ? `编辑订阅账号 · ${editingAccount.name}`
+            : '登录 / 绑定国内外 AI 订阅账号 (22+ 主流平台)'
+        }
+        subtitle="全面支持腾讯 WorkBuddy 国内/教师教育公益版、12大国内订阅、10大海外订阅及本地 CLI 凭证一键提取"
+        maxWidth="max-w-4xl"
         footer={
           <>
             <button
@@ -942,38 +1090,146 @@ export default function AccountsTab({
           </>
         }
       >
-        {/* Step A: Choose Provider */}
-        <div className="space-y-2">
-          <label className="block text-xs font-semibold text-slate-200">
-            1. 选择目标 AI 订阅平台
-          </label>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
-            {selectableProviders.map((meta) => {
+        {/* Step A: Region Tabs + Search + 22-Platform Grid */}
+        <div className="space-y-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <label className="text-xs font-semibold text-slate-200">
+              1. 选择目标 AI 订阅平台（已选:{' '}
+              <span className="text-cyan-300">{currentVisual.label}</span>）
+            </label>
+            <div className="relative sm:w-56">
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={modalProviderSearch}
+                onChange={(e) => setModalProviderSearch(e.target.value)}
+                placeholder="快速检索 22+ 订阅平台..."
+                className="w-full rounded-lg border border-slate-800 bg-slate-950 pl-8 pr-2.5 py-1 text-xs text-slate-200 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Modal Region Tabs */}
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { id: 'cn', label: '国内主流订阅 (CN · 12)' },
+                { id: 'global', label: '海外主流订阅 (Global · 10)' },
+                { id: 'all', label: '全部平台' },
+                { id: 'custom', label: '自定义扩展' },
+              ] as const
+            ).map((rt) => (
+              <button
+                key={rt.id}
+                type="button"
+                onClick={() => setModalRegionTab(rt.id)}
+                className={`rounded-lg px-3 py-1 text-xs font-medium transition-all ${
+                  modalRegionTab === rt.id
+                    ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-500/40'
+                    : 'bg-slate-950/70 text-slate-400 border border-slate-800 hover:text-slate-200'
+                }`}
+              >
+                {rt.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Scrollable Platform Selector Grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-52 overflow-y-auto pr-1 py-0.5">
+            {modalFilteredProviders.map((meta) => {
               const selected = provider === meta.id;
+              const vis = getProviderVisual(meta.id, meta);
               return (
                 <button
                   key={meta.id}
                   type="button"
                   onClick={() => handleSelectProviderInModal(meta.id)}
-                  className={`rounded-xl border p-2.5 text-left transition-all ${
+                  className={`rounded-xl border p-2.5 text-left transition-all flex flex-col justify-between gap-1 ${
                     selected
-                      ? 'border-cyan-500 bg-cyan-500/15 text-white shadow'
-                      : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                      ? 'border-cyan-500 bg-cyan-500/15 text-white shadow ring-1 ring-cyan-500/30'
+                      : 'border-slate-800 bg-slate-950/75 text-slate-300 hover:border-slate-700 hover:text-white'
                   }`}
                 >
-                  <div className="text-xs font-bold truncate">{meta.name}</div>
-                  <div className="text-[10px] font-mono text-slate-400 truncate mt-0.5">
-                    {meta.badge || meta.id}
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-xs font-bold truncate">
+                      {vis.shortLabel}
+                    </span>
+                    <RegionBadge region={vis.region} />
+                  </div>
+                  <div className="text-[10px] font-mono text-cyan-300/90 truncate">
+                    {vis.badge}
+                  </div>
+                  <div className="text-[10px] text-slate-400 truncate">
+                    {vis.category}
                   </div>
                 </button>
               );
             })}
           </div>
-          {currentProviderMeta?.docsTip && (
-            <p className="text-[11px] text-cyan-300/90 bg-cyan-500/10 border border-cyan-500/20 rounded-lg px-3 py-1.5">
-              提示: {currentProviderMeta.docsTip}
-            </p>
-          )}
+
+          {/* Selected Platform Portal Link, Docs Tip & Local CLI Extract Command */}
+          <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5 flex-1 min-w-[220px]">
+                <div className="text-xs font-semibold text-white flex items-center gap-2">
+                  <span>{currentVisual.label}</span>
+                  <span className="text-[11px] font-mono text-emerald-300">
+                    {currentVisual.badge}
+                  </span>
+                </div>
+                {(currentProviderMeta?.description ||
+                  currentProviderMeta?.docsTip) && (
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    {currentProviderMeta?.docsTip ||
+                      currentProviderMeta?.description}
+                  </p>
+                )}
+              </div>
+
+              {currentVisual.portalUrl && (
+                <a
+                  href={currentVisual.portalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 hover:bg-cyan-500/25 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition-colors shrink-0"
+                >
+                  打开官方订阅登录页
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+            </div>
+
+            {currentVisual.cliExtractCommand && (
+              <div className="rounded-lg border border-emerald-500/25 bg-emerald-950/20 p-2.5 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-emerald-300 flex items-center gap-1.5">
+                    <Terminal className="w-3.5 h-3.5" />
+                    本地客户端 / CLI 登录凭证一键提取命令 (提取后直接粘贴到「cURL / JSON 导入」)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <CopyButton
+                      text={currentVisual.cliExtractCommand}
+                      label="复制提取命令"
+                      toastMessage="已复制本地凭证提取命令"
+                      size="xs"
+                    />
+                    {mode !== 'import' && (
+                      <button
+                        type="button"
+                        onClick={() => setMode('import')}
+                        className="rounded-lg border border-emerald-500/35 bg-emerald-500/15 hover:bg-emerald-500/25 px-2 py-1 text-[11px] font-medium text-emerald-200"
+                      >
+                        去粘贴 JSON →
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <pre className="text-[11px] font-mono text-slate-300 overflow-x-auto bg-slate-950/80 rounded px-2.5 py-1.5 border border-slate-800/80">
+                  <code>{currentVisual.cliExtractCommand}</code>
+                </pre>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Step B: 3 Onboarding Modes Switcher */}
@@ -992,7 +1248,7 @@ export default function AccountsTab({
               }`}
             >
               <ExternalLink className="w-3.5 h-3.5 text-cyan-400" />
-              OAuth 授权登录绑定
+              OAuth / 官方扫码授权绑定
             </button>
             <button
               type="button"
@@ -1026,13 +1282,13 @@ export default function AccountsTab({
               <div className="flex flex-col sm:flex-row sm:items-end gap-3">
                 <div className="flex-1 space-y-1">
                   <label className="text-[11px] text-slate-400">
-                    可选自定义 Redirect URI (留空使用平台标准 CLI 回调地址)
+                    可选自定义 Redirect URI (留空使用该平台默认登录/回调流程)
                   </label>
                   <input
                     type="text"
                     value={redirectUri}
                     onChange={(e) => setRedirectUri(e.target.value)}
-                    placeholder="默认自动匹配官方 OAuth PKCE 回调地址"
+                    placeholder="留空自动适配官方登录/微信扫码回调地址"
                     className="w-full rounded-lg border border-slate-800 bg-slate-900/90 px-3 py-2 text-xs font-mono text-slate-200 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                 </div>
@@ -1051,7 +1307,7 @@ export default function AccountsTab({
                 <div className="rounded-xl border border-cyan-500/30 bg-cyan-950/25 p-3.5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-cyan-200">
-                      第 1 步：打开官方登录授权页完成账号授权
+                      第 1 步：打开官方登录授权页完成扫码或账号授权
                     </span>
                     <div className="flex items-center gap-2">
                       <CopyButton
@@ -1080,14 +1336,14 @@ export default function AccountsTab({
 
               <div className="space-y-2">
                 <label className="block text-xs font-semibold text-slate-200">
-                  第 2 步：粘贴授权回调 URL 或 Code（支持完整浏览器地址栏回调 URL / Token）
+                  第 2 步：粘贴授权回调 URL、Authorization Code 或会话 Token
                 </label>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     type="text"
                     value={callbackInput}
                     onChange={(e) => setCallbackInput(e.target.value)}
-                    placeholder="例如 http://localhost:.../oauth2callback?code=4/0A...&state=... 或直接粘贴 code"
+                    placeholder="粘贴浏览器回调地址栏完整 URL、code 或提取到的 token"
                     className="flex-1 rounded-lg border border-slate-800 bg-slate-900/90 px-3 py-2 text-xs font-mono text-slate-200 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
                   />
                   <button
@@ -1117,19 +1373,19 @@ export default function AccountsTab({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs text-slate-300">
                   支持粘贴浏览器 DevTools <code className="text-cyan-300">Copy as cURL</code>、
-                  Cookie 字符串、JWT、或 <code className="text-cyan-300">~/.gemini/oauth_creds.json</code> /{' '}
-                  <code className="text-cyan-300">~/.codex/auth.json</code> / WorkBuddy 会话 JSON
+                  Cookie、JWT、或上方命令提取的{' '}
+                  <code className="text-emerald-300">.workbuddy / .qwen / .gemini / .codex</code> 本地 JSON
                 </span>
                 <button
                   type="button"
                   onClick={() =>
                     setRawImportInput(
-                      `curl 'https://www.codebuddy.ai/v1/chat/completions' -H 'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJlbWFpbCI6ImRldkB3b3JrYnVkZHkuYWkifQ.demo' -H 'X-Workspace-Id: team-pro'`
+                      `curl 'https://copilot.tencent.com/v2/chat/completions' -H 'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJlbWFpbCI6InRlYWNoZXJAd29ya2J1ZGR5LmNuIn0.edu' -H 'X-Product-Name: WorkBuddy-CN'`
                     )
                   }
                   className="text-[11px] text-cyan-400 hover:text-cyan-300 underline"
                 >
-                  填入示例 cURL 测试
+                  填入国内 WorkBuddy 教育版示例 cURL
                 </button>
               </div>
 
@@ -1137,13 +1393,13 @@ export default function AccountsTab({
                 rows={4}
                 value={rawImportInput}
                 onChange={(e) => setRawImportInput(e.target.value)}
-                placeholder={`粘贴任意以下格式内容:\n1) curl 'https://...' -H 'Authorization: Bearer ...' -H 'Cookie: ...'\n2) {"access_token":"...","refresh_token":"..."}\n3) __Secure-1PSID=...; __Secure-next-auth.session-token=...`}
+                placeholder={`粘贴任意以下格式内容:\n1) curl 'https://copilot.tencent.com/v2/...' -H 'Authorization: Bearer ...'\n2) 本地客户端提取的 {"access_token":"...","refresh_token":"..."}\n3) 网页订阅 Cookie (如 chatglm_refresh_token=... / tongyi_sso_ticket=... / __Secure-1PSID=...)`}
                 className="w-full rounded-xl border border-slate-800 bg-slate-900/90 p-3 text-xs font-mono text-slate-200 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
               />
 
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[11px] text-slate-400">
-                  解析器将自动提取 Bearer Token、RefreshToken、Cookie、自定义 Header 与邮箱信息
+                  解析器将自动识别所属国内外平台并提取 Token、Cookie、Endpoint 与邮箱
                 </span>
                 <button
                   type="button"
@@ -1191,9 +1447,12 @@ export default function AccountsTab({
                     type="password"
                     value={credentials.accessToken || ''}
                     onChange={(e) =>
-                      setCredentials((c) => ({ ...c, accessToken: e.target.value }))
+                      setCredentials((c) => ({
+                        ...c,
+                        accessToken: e.target.value,
+                      }))
                     }
-                    placeholder="ya29... / eyJhbGci... / WorkBuddy Token"
+                    placeholder="WorkBuddy Token / ghu_... / ya29... / userToken"
                     className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-mono text-slate-200 placeholder:text-slate-600 focus:border-cyan-500 focus:outline-none"
                   />
                 </div>
@@ -1206,31 +1465,37 @@ export default function AccountsTab({
                     type="password"
                     value={credentials.refreshToken || ''}
                     onChange={(e) =>
-                      setCredentials((c) => ({ ...c, refreshToken: e.target.value }))
+                      setCredentials((c) => ({
+                        ...c,
+                        refreshToken: e.target.value,
+                      }))
                     }
-                    placeholder="1//0g... 或 OAuth refresh_token"
+                    placeholder="Kimi / GLM / OAuth refresh_token"
                     className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-mono text-slate-200 placeholder:text-slate-600 focus:border-cyan-500 focus:outline-none"
                   />
                 </div>
 
                 <div className="space-y-1">
                   <label className="text-[11px] text-slate-400">
-                    Session Cookie (网页订阅 Cookie 字符串)
+                    Session Cookie (网页会员 Cookie 字符串)
                   </label>
                   <input
                     type="password"
                     value={credentials.sessionCookie || ''}
                     onChange={(e) =>
-                      setCredentials((c) => ({ ...c, sessionCookie: e.target.value }))
+                      setCredentials((c) => ({
+                        ...c,
+                        sessionCookie: e.target.value,
+                      }))
                     }
-                    placeholder="__Secure-1PSID=... / sessionKey=..."
+                    placeholder="tongyi_sso_ticket=... / sessionid=... / BDUSS=..."
                     className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-mono text-slate-200 placeholder:text-slate-600 focus:border-cyan-500 focus:outline-none"
                   />
                 </div>
 
                 <div className="space-y-1">
                   <label className="text-[11px] text-slate-400">
-                    API Key (上游中转或官方密钥，可选)
+                    API Key (包月 Coding 套餐 Key 或官方密钥，可选)
                   </label>
                   <input
                     type="password"
@@ -1238,14 +1503,14 @@ export default function AccountsTab({
                     onChange={(e) =>
                       setCredentials((c) => ({ ...c, apiKey: e.target.value }))
                     }
-                    placeholder="AIza... / sk-..."
+                    placeholder="sk-... / GLM Coding Key / 百炼 Key"
                     className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-mono text-slate-200 placeholder:text-slate-600 focus:border-cyan-500 focus:outline-none"
                   />
                 </div>
 
                 <div className="sm:col-span-2 space-y-1">
                   <label className="text-[11px] text-slate-400">
-                    自定义上游网关 Base URL (留空使用各订阅官方端点；填 mock://{provider} 启用沙箱)
+                    自定义上游网关 Base URL (留空使用该平台默认官方地址；填 mock://{provider} 启用沙箱)
                   </label>
                   <input
                     type="text"
@@ -1253,14 +1518,14 @@ export default function AccountsTab({
                     onChange={(e) =>
                       setCredentials((c) => ({ ...c, baseUrl: e.target.value }))
                     }
-                    placeholder="例如 https://www.codebuddy.ai/v1 或 mock://workbuddy"
+                    placeholder="例如 https://copilot.tencent.com/v2 或 mock://workbuddy"
                     className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-mono text-slate-200 placeholder:text-slate-600 focus:border-cyan-500 focus:outline-none"
                   />
                 </div>
 
                 <div className="sm:col-span-2 space-y-1">
                   <label className="text-[11px] text-slate-400">
-                    附加请求头 Extra Headers (JSON 格式，可选，如 IDE 专属指纹头)
+                    附加请求头 Extra Headers (JSON 格式，可选)
                   </label>
                   <textarea
                     rows={2}
@@ -1296,29 +1561,33 @@ export default function AccountsTab({
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder={`${getProviderVisual(provider).shortLabel} 主力订阅 #1`}
+                placeholder={`${currentVisual.shortLabel} 主力订阅 #1`}
                 className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-200 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
               />
             </div>
 
             <div className="space-y-1">
-              <label className="text-[11px] text-slate-400">订阅邮箱 / 账号标识</label>
+              <label className="text-[11px] text-slate-400">
+                订阅邮箱 / 手机号标识
+              </label>
               <input
                 type="text"
                 value={accountEmail}
                 onChange={(e) => setAccountEmail(e.target.value)}
-                placeholder="team@example.com"
+                placeholder="teacher@edu.cn"
                 className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-200 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
               />
             </div>
 
             <div className="space-y-1">
-              <label className="text-[11px] text-slate-400">订阅等级 (Plan Tier)</label>
+              <label className="text-[11px] text-slate-400">
+                订阅套餐等级 (Plan Tier)
+              </label>
               <input
                 type="text"
                 value={planTier}
                 onChange={(e) => setPlanTier(e.target.value)}
-                placeholder="Advanced / Pro / Plus / Team"
+                placeholder="教师教育公益版 / Coding包月 / Pro"
                 className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-200 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
               />
             </div>
@@ -1327,7 +1596,7 @@ export default function AccountsTab({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <label className="text-[11px] text-slate-400">
-                负载均衡权重 Weight (1-100，越大分配流量越多)
+                负载均衡权重 Weight (1-100)
               </label>
               <input
                 type="number"
@@ -1340,7 +1609,7 @@ export default function AccountsTab({
             </div>
             <div className="space-y-1">
               <label className="text-[11px] text-slate-400">
-                路由优先级 Priority (数字越小越优先调度，1 为主节点)
+                路由优先级 Priority (1 为最高优先主节点)
               </label>
               <input
                 type="number"
@@ -1361,7 +1630,9 @@ export default function AccountsTab({
               </span>
               <button
                 type="button"
-                onClick={() => setModels(getDefaultModelsForProvider(provider))}
+                onClick={() =>
+                  setModels(getDefaultModelsForProvider(String(provider)))
+                }
                 className="text-[11px] text-cyan-400 hover:text-cyan-300"
               >
                 重置为渠道默认模型
@@ -1399,7 +1670,7 @@ export default function AccountsTab({
                     addModelTag();
                   }
                 }}
-                placeholder="输入模型 ID 回车添加，如 gemini-2.5-pro 或 *"
+                placeholder="输入模型 ID 回车添加，如 hunyuan-turbos-latest / deepseek-v3.1 或 *"
                 className="flex-1 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-mono text-slate-200 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
               />
               <button

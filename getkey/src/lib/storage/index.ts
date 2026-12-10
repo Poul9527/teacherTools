@@ -1138,96 +1138,187 @@ class GetKeyStore {
     const state = await this.ensureLoaded();
     const now = Date.now();
 
-    const demoSpecs: Array<Omit<SubscriptionAccount, 'id' | 'createdAt' | 'updatedAt'>> =
-      [
-        {
-          name: 'Gemini Advanced 订阅池 #1',
-          provider: 'gemini',
-          authMethod: 'oauth_callback',
-          status: 'active',
-          credentials: {
-            baseUrl: 'mock://gemini',
-            accessToken: 'ya29.mock-gemini-advanced-oauth-subscription-token',
-            refreshToken: '1//0g-mock-gemini-oauth-refresh-token',
-            raw: 'mock',
-          },
-          models: [
-            'gemini-2.5-pro',
-            'gemini-2.5-flash',
-            'gemini-2.0-flash',
-            'gemini-2.0-flash-thinking-exp',
-          ],
-          weight: 10,
-          priority: 1,
-          stats: {
-            totalRequests: 0,
-            successRequests: 0,
-            failedRequests: 0,
-            totalTokens: 0,
-          },
-          planTier: 'Gemini Advanced (Google One AI Premium)',
-          accountEmail: 'gemini-pro-01@getkey.sandbox',
+    const cnWorkBuddyModels = [
+      'hunyuan-turbos-latest',
+      'hunyuan-t1-latest',
+      'deepseek-v3.1',
+      'deepseek-r1',
+      'glm-5',
+      'kimi-k2.5',
+      'ModelRouter/auto',
+    ];
+
+    // Upgrade legacy overseas mock://workbuddy demo account in-place if present
+    for (const acc of state.accounts) {
+      if (
+        acc.provider === 'workbuddy' &&
+        acc.credentials?.baseUrl === 'mock://workbuddy' &&
+        (acc.models.some((m) => m.startsWith('workbuddy-')) ||
+          acc.name.includes('WorkBuddy Pro'))
+      ) {
+        acc.name = '腾讯 WorkBuddy 教育公益版 #1';
+        acc.planTier = '教师教育公益版 (2000积分/月 + 混元免费)';
+        acc.accountEmail = 'teacher-edu@workbuddy.cn';
+        acc.models = [...cnWorkBuddyModels];
+        acc.updatedAt = now;
+      }
+    }
+
+    const demoSpecs: Array<
+      Omit<SubscriptionAccount, 'id' | 'createdAt' | 'updatedAt'>
+    > = [
+      {
+        name: '腾讯 WorkBuddy 教育公益版 #1',
+        provider: 'workbuddy',
+        authMethod: 'session_token',
+        status: 'active',
+        credentials: {
+          baseUrl: 'mock://workbuddy',
+          accessToken: 'wb_cn_edu_mock_teacher_welfare_2000pts_2026',
+          raw: 'mock',
         },
-        {
-          name: 'WorkBuddy Pro 企业订阅 #1',
-          provider: 'workbuddy',
-          authMethod: 'session_token',
-          status: 'active',
-          credentials: {
-            baseUrl: 'mock://workbuddy',
-            accessToken: 'wb_sess_mock_enterprise_pro_subscription_2026',
-            raw: 'mock',
-          },
-          models: [
-            'workbuddy-auto',
-            'workbuddy-claude-3.7-sonnet',
-            'workbuddy-claude-4-sonnet',
-            'workbuddy-deepseek-r1',
-            'workbuddy-deepseek-v3',
-            'workbuddy-gpt-4o',
-          ],
-          weight: 10,
-          priority: 1,
-          stats: {
-            totalRequests: 0,
-            successRequests: 0,
-            failedRequests: 0,
-            totalTokens: 0,
-          },
-          planTier: 'WorkBuddy Enterprise Pro',
-          accountEmail: 'workbuddy-team@getkey.sandbox',
+        models: cnWorkBuddyModels,
+        weight: 15,
+        priority: 2,
+        stats: {
+          totalRequests: 0,
+          successRequests: 0,
+          failedRequests: 0,
+          totalTokens: 0,
         },
-        {
-          name: 'ChatGPT Plus / Codex 订阅 #1',
-          provider: 'chatgpt',
-          authMethod: 'oauth_callback',
-          status: 'active',
-          credentials: {
-            baseUrl: 'mock://chatgpt',
-            accessToken: 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.mock-chatgpt-codex',
-            refreshToken: 'rt_mock_chatgpt_codex_subscription',
-            raw: 'mock',
-          },
-          models: [
-            'gpt-4o',
-            'gpt-4.1',
-            'gpt-4.1-mini',
-            'o3',
-            'o4-mini',
-            'codex-mini-latest',
-          ],
-          weight: 10,
-          priority: 1,
-          stats: {
-            totalRequests: 0,
-            successRequests: 0,
-            failedRequests: 0,
-            totalTokens: 0,
-          },
-          planTier: 'ChatGPT Plus & Codex CLI',
-          accountEmail: 'chatgpt-plus@getkey.sandbox',
+        planTier: '教师教育公益版 (2000积分/月 + 混元免费)',
+        accountEmail: 'teacher-edu@workbuddy.cn',
+      },
+      {
+        name: 'DeepSeek / 国产旗舰订阅 #1',
+        provider: 'deepseek',
+        authMethod: 'session_token',
+        status: 'active',
+        credentials: {
+          baseUrl: 'mock://deepseek',
+          accessToken: 'ds_sess_mock_cn_flagship_token_2026',
+          raw: 'mock',
         },
-      ];
+        models: ['deepseek-chat', 'deepseek-reasoner'],
+        weight: 12,
+        priority: 1,
+        stats: {
+          totalRequests: 0,
+          successRequests: 0,
+          failedRequests: 0,
+          totalTokens: 0,
+        },
+        planTier: 'DeepSeek 订阅通道',
+        accountEmail: 'deepseek-cn@getkey.sandbox',
+      },
+      {
+        name: 'Kimi 会员 / Kimi Code #1',
+        provider: 'kimi',
+        authMethod: 'session_token',
+        status: 'active',
+        credentials: {
+          baseUrl: 'mock://kimi',
+          accessToken: 'kimi_sess_mock_vip_subscription_2026',
+          refreshToken: 'kimi_rt_mock_vip_2026',
+          raw: 'mock',
+        },
+        models: ['kimi-k2.5', 'kimi-k2-thinking'],
+        weight: 10,
+        priority: 1,
+        stats: {
+          totalRequests: 0,
+          successRequests: 0,
+          failedRequests: 0,
+          totalTokens: 0,
+        },
+        planTier: 'Kimi 会员订阅',
+        accountEmail: 'kimi-vip@getkey.sandbox',
+      },
+      {
+        name: 'Google Gemini Advanced #1',
+        provider: 'gemini',
+        authMethod: 'oauth_callback',
+        status: 'active',
+        credentials: {
+          baseUrl: 'mock://gemini',
+          accessToken: 'ya29.mock-gemini-advanced-oauth-subscription-token',
+          refreshToken: '1//0g-mock-gemini-oauth-refresh-token',
+          raw: 'mock',
+        },
+        models: [
+          'gemini-2.5-pro',
+          'gemini-2.5-flash',
+          'gemini-2.0-flash',
+          'gemini-2.0-flash-thinking-exp',
+        ],
+        weight: 10,
+        priority: 1,
+        stats: {
+          totalRequests: 0,
+          successRequests: 0,
+          failedRequests: 0,
+          totalTokens: 0,
+        },
+        planTier: 'Gemini Advanced (Google One AI Premium)',
+        accountEmail: 'gemini-pro-01@getkey.sandbox',
+      },
+      {
+        name: 'ChatGPT Plus / Codex #1',
+        provider: 'chatgpt',
+        authMethod: 'oauth_callback',
+        status: 'active',
+        credentials: {
+          baseUrl: 'mock://chatgpt',
+          accessToken: 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.mock-chatgpt-codex',
+          refreshToken: 'rt_mock_chatgpt_codex_subscription',
+          raw: 'mock',
+        },
+        models: [
+          'gpt-4o',
+          'gpt-4.1',
+          'gpt-4.1-mini',
+          'o3',
+          'o4-mini',
+          'codex-mini-latest',
+        ],
+        weight: 10,
+        priority: 1,
+        stats: {
+          totalRequests: 0,
+          successRequests: 0,
+          failedRequests: 0,
+          totalTokens: 0,
+        },
+        planTier: 'ChatGPT Plus & Codex CLI',
+        accountEmail: 'chatgpt-plus@getkey.sandbox',
+      },
+      {
+        name: 'Claude Max / GitHub Copilot #1',
+        provider: 'claude',
+        authMethod: 'session_token',
+        status: 'active',
+        credentials: {
+          baseUrl: 'mock://claude',
+          accessToken: 'sk-ant-oat01-mock-claude-max-subscription-2026',
+          raw: 'mock',
+        },
+        models: [
+          'claude-sonnet-4-20250514',
+          'claude-3-7-sonnet-20250219',
+          'claude-3-5-haiku-20241022',
+        ],
+        weight: 10,
+        priority: 1,
+        stats: {
+          totalRequests: 0,
+          successRequests: 0,
+          failedRequests: 0,
+          totalTokens: 0,
+        },
+        planTier: 'Claude Max & Claude Code',
+        accountEmail: 'claude-max@getkey.sandbox',
+      },
+    ];
 
     let accountsAdded = 0;
     for (const spec of demoSpecs) {
@@ -1251,6 +1342,17 @@ class GetKeyStore {
     let demoKeyRecord = state.apiKeys.find(
       (k) => k.status === 'active' && k.key.startsWith('sk-gk-demo')
     );
+    if (demoKeyRecord && demoKeyRecord.modelMappings) {
+      // Migrate legacy overseas workbuddy-claude-* mappings cleanly
+      for (const [alias, target] of Object.entries(
+        demoKeyRecord.modelMappings
+      )) {
+        if (target.startsWith('workbuddy-claude-')) {
+          delete demoKeyRecord.modelMappings[alias];
+        }
+      }
+      demoKeyRecord.modelMappings['workbuddy-auto'] = 'hunyuan-turbos-latest';
+    }
     if (!demoKeyRecord) {
       demoKeyRecord = state.apiKeys.find((k) => k.status === 'active');
     }
@@ -1270,12 +1372,11 @@ class GetKeyStore {
         allowedModels: [],
         allowedProviders: [],
         modelMappings: {
-          'claude-3-7-sonnet-20250219': 'workbuddy-claude-3.7-sonnet',
-          'claude-sonnet-4-20250514': 'workbuddy-claude-4-sonnet',
+          'workbuddy-auto': 'hunyuan-turbos-latest',
         },
         ipAllowlist: [],
         boundAccountId: null,
-        note: '由一键沙箱演示自动签发，支持 OpenAI / Anthropic Claude Code / Codex / Gemini 全协议测试',
+        note: '由一键沙箱演示自动签发，支持国内 WorkBuddy 教育公益版 / DeepSeek / Kimi 与海外 Gemini / ChatGPT / Claude 全协议测试',
         createdAt: now,
       };
       state.apiKeys.unshift(demoKeyRecord);

@@ -255,6 +255,8 @@ export function createCustomProviderAdapter(
     name: spec?.name || '自定义订阅渠道',
     badge: spec ? '自定义扩展渠道' : '通用兼容接入',
     accentColor: '#06b6d4',
+    region: 'custom',
+    category: '自定义扩展渠道',
     description:
       spec?.description ||
       '接入任意支持 Bearer Token、Cookie 或自定义 Header 的第三方 AI 订阅网关与私有反代节点。',

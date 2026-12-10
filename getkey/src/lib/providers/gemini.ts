@@ -35,6 +35,11 @@ const geminiMeta: ProviderMetadata = {
   name: 'Google Gemini 订阅',
   badge: 'Gemini Advanced / CLI',
   accentColor: '#3b82f6',
+  region: 'global',
+  category: '海外旗舰订阅 / CLI',
+  portalUrl: 'https://gemini.google.com',
+  cliExtractCommand:
+    'Get-Content "$env:USERPROFILE\\.gemini\\oauth_creds.json" -ErrorAction SilentlyContinue',
   description:
     '接入 Google AI Pro / Gemini Advanced 个人订阅、Gemini CLI / Code Assist OAuth 凭证或 AI Studio API 通道，支持 Refresh Token 自动续期。',
   defaultModels: [

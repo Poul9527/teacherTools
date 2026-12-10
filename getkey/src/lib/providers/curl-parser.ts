@@ -211,8 +211,85 @@ export function deriveBaseUrlFromEndpoint(rawUrl: string): string | undefined {
   }
 }
 
+const KNOWN_PROVIDER_IDS = new Set<string>([
+  'workbuddy',
+  'deepseek',
+  'kimi',
+  'glm',
+  'qwen',
+  'doubao',
+  'minimax',
+  'ernie',
+  'spark',
+  'stepfun',
+  'yi',
+  'baichuan',
+  'gemini',
+  'chatgpt',
+  'claude',
+  'copilot',
+  'cursor',
+  'grok',
+  'perplexity',
+  'mistral',
+  'poe',
+  'codebuddy_global',
+  'custom',
+]);
+
 function detectProviderFromUrl(rawUrl: string): ProviderId | undefined {
   const lower = rawUrl.toLowerCase();
+  if (
+    lower.includes('workbuddy.cn') ||
+    lower.includes('copilot.tencent.com') ||
+    lower.includes('cmr.ccs.tencentyun.com')
+  ) {
+    return 'workbuddy';
+  }
+  if (lower.includes('codebuddy.ai')) {
+    return 'codebuddy_global';
+  }
+  if (lower.includes('deepseek.com')) {
+    return 'deepseek';
+  }
+  if (lower.includes('kimi.com') || lower.includes('moonshot.cn')) {
+    return 'kimi';
+  }
+  if (lower.includes('chatglm.cn') || lower.includes('bigmodel.cn')) {
+    return 'glm';
+  }
+  if (
+    lower.includes('tongyi.aliyun.com') ||
+    lower.includes('dashscope.aliyuncs.com') ||
+    lower.includes('qwen.ai')
+  ) {
+    return 'qwen';
+  }
+  if (
+    lower.includes('doubao.com') ||
+    lower.includes('trae.com.cn') ||
+    lower.includes('volces.com')
+  ) {
+    return 'doubao';
+  }
+  if (lower.includes('hailuoai.com') || lower.includes('minimax.chat') || lower.includes('minimaxi.com')) {
+    return 'minimax';
+  }
+  if (lower.includes('yiyan.baidu.com') || lower.includes('baidubce.com')) {
+    return 'ernie';
+  }
+  if (lower.includes('xfyun.cn') || lower.includes('xf-yun.com')) {
+    return 'spark';
+  }
+  if (lower.includes('yuewen.cn') || lower.includes('stepfun.com')) {
+    return 'stepfun';
+  }
+  if (lower.includes('siliconflow.cn') || lower.includes('lingyiwanwu.com')) {
+    return 'yi';
+  }
+  if (lower.includes('yuanbao.tencent.com') || lower.includes('baichuan-ai.com')) {
+    return 'baichuan';
+  }
   if (
     lower.includes('googleapis.com') ||
     lower.includes('gemini.google.com') ||
@@ -221,18 +298,29 @@ function detectProviderFromUrl(rawUrl: string): ProviderId | undefined {
   ) {
     return 'gemini';
   }
-  if (
-    lower.includes('codebuddy') ||
-    lower.includes('workbuddy') ||
-    lower.includes('copilot.tencent.com')
-  ) {
-    return 'workbuddy';
-  }
   if (lower.includes('chatgpt.com') || lower.includes('openai.com')) {
     return 'chatgpt';
   }
   if (lower.includes('anthropic.com') || lower.includes('claude.ai')) {
     return 'claude';
+  }
+  if (lower.includes('githubcopilot.com') || lower.includes('api.github.com/copilot')) {
+    return 'copilot';
+  }
+  if (lower.includes('cursor.com') || lower.includes('cursor.sh') || lower.includes('codeium.com')) {
+    return 'cursor';
+  }
+  if (lower.includes('grok.com') || lower.includes('api.x.ai')) {
+    return 'grok';
+  }
+  if (lower.includes('perplexity.ai')) {
+    return 'perplexity';
+  }
+  if (lower.includes('mistral.ai')) {
+    return 'mistral';
+  }
+  if (lower.includes('poe.com')) {
+    return 'poe';
   }
   return undefined;
 }
@@ -253,11 +341,35 @@ function detectProviderFromCookie(cookie: string): ProviderId | undefined {
   if (cookie.includes('sessionKey=sk-ant-') || cookie.includes('claude')) {
     return 'claude';
   }
+  if (cookie.includes('WorkosCursorSessionToken')) {
+    return 'cursor';
+  }
+  if (cookie.includes('chatglm_refresh_token') || cookie.includes('chatglm_token')) {
+    return 'glm';
+  }
+  if (cookie.includes('tongyi_sso_ticket')) {
+    return 'qwen';
+  }
+  if (cookie.includes('BDUSS')) {
+    return 'ernie';
+  }
+  if (cookie.includes('hy_token') || cookie.includes('hy_user')) {
+    return 'baichuan';
+  }
+  if (cookie.includes('kimi-auth')) {
+    return 'kimi';
+  }
+  if (/(?:^|;\s*)p-b=/.test(cookie)) {
+    return 'poe';
+  }
   if (
     cookie.toLowerCase().includes('workbuddy') ||
-    cookie.toLowerCase().includes('codebuddy')
+    cookie.toLowerCase().includes('tencent')
   ) {
     return 'workbuddy';
+  }
+  if (cookie.toLowerCase().includes('codebuddy')) {
+    return 'codebuddy_global';
   }
   return undefined;
 }
@@ -412,14 +524,10 @@ export function parseCredentialInput(
   if (trimmed === 'mock' || trimmed.startsWith('mock://')) {
     const mockTarget = trimmed.startsWith('mock://')
       ? trimmed.slice('mock://'.length).split('/')[0]
-      : providerHint || 'gemini';
-    const detectedProvider: ProviderId =
-      mockTarget === 'gemini' ||
-      mockTarget === 'workbuddy' ||
-      mockTarget === 'chatgpt' ||
-      mockTarget === 'claude'
-        ? mockTarget
-        : providerHint || 'gemini';
+      : providerHint || 'workbuddy';
+    const detectedProvider: ProviderId = KNOWN_PROVIDER_IDS.has(mockTarget)
+      ? (mockTarget as ProviderId)
+      : providerHint || 'workbuddy';
     return {
       credentials: {
         baseUrl: trimmed.startsWith('mock://')
@@ -861,6 +969,28 @@ export function parseCredentialInput(
       summary: '已识别 Anthropic Claude API Key',
     };
   }
+  if (trimmed.startsWith('ghu_') || trimmed.startsWith('gho_')) {
+    return {
+      credentials: { accessToken: trimmed },
+      detectedProvider: 'copilot',
+      planTier: 'GitHub Copilot Pro',
+      summary: '已识别 GitHub Copilot OAuth 订阅令牌 (ghu_/gho_*)',
+    };
+  }
+  if (trimmed.startsWith('xai-')) {
+    return {
+      credentials: { apiKey: trimmed },
+      detectedProvider: 'grok',
+      summary: '已识别 xAI Grok API Key',
+    };
+  }
+  if (trimmed.startsWith('pplx-')) {
+    return {
+      credentials: { apiKey: trimmed },
+      detectedProvider: 'perplexity',
+      summary: '已识别 Perplexity Pro API Key',
+    };
+  }
   if (trimmed.startsWith('sk-')) {
     return {
       credentials: { apiKey: trimmed },
@@ -937,7 +1067,17 @@ function isReasoningModel(model: string): boolean {
   const lower = model.toLowerCase();
   return (
     lower.includes('thinking') ||
+    lower.includes('reasoner') ||
+    lower.includes('reasoning') ||
     lower.includes('deepseek-r1') ||
+    lower.includes('hunyuan-t1') ||
+    lower.includes('glm-z1') ||
+    lower.includes('qwq') ||
+    lower.includes('ernie-x1') ||
+    lower.includes('spark-x1') ||
+    lower.includes('step-r1') ||
+    lower.includes('r1-1776') ||
+    lower.includes('magistral') ||
     lower === 'o3' ||
     lower.startsWith('o3-') ||
     lower.startsWith('o4-') ||

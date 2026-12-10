@@ -33,6 +33,11 @@ const claudeMeta: ProviderMetadata = {
   name: 'Claude Pro / Max 订阅',
   badge: 'Claude Code / Max',
   accentColor: '#d97706',
+  region: 'global',
+  category: 'AI 编程与推理旗舰',
+  portalUrl: 'https://claude.ai',
+  cliExtractCommand:
+    'Get-Content "$env:USERPROFILE\\.claude\\.credentials.json" -ErrorAction SilentlyContinue',
   description:
     '接入 Anthropic Claude Pro / Max 会员 OAuth 凭证 (Claude Code 授权令牌)、Web sessionKey 桥接网关或官方 /v1/messages API。',
   defaultModels: [

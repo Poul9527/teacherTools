@@ -9,6 +9,21 @@ import type {
 import { chatgptProviderAdapter } from './chatgpt';
 import { claudeProviderAdapter } from './claude';
 import {
+  CN_EXTRA_ADAPTERS,
+  baichuanProviderAdapter,
+  createStandardSubscriptionAdapter,
+  deepseekProviderAdapter,
+  doubaoProviderAdapter,
+  ernieProviderAdapter,
+  glmProviderAdapter,
+  kimiProviderAdapter,
+  minimaxProviderAdapter,
+  qwenProviderAdapter,
+  sparkProviderAdapter,
+  stepfunProviderAdapter,
+  yiProviderAdapter,
+} from './cn-providers';
+import {
   inspectJwt,
   isMockSubscription,
   parseCredentialInput,
@@ -19,21 +34,60 @@ import {
   customProviderAdapter,
 } from './custom';
 import { geminiProviderAdapter } from './gemini';
+import {
+  GLOBAL_EXTRA_ADAPTERS,
+  codebuddyGlobalProviderAdapter,
+  copilotProviderAdapter,
+  cursorProviderAdapter,
+  grokProviderAdapter,
+  mistralProviderAdapter,
+  perplexityProviderAdapter,
+  poeProviderAdapter,
+} from './global-providers';
 import { workbuddyProviderAdapter } from './workbuddy';
 
-const BUILTIN_ADAPTERS: Record<string, SubscriptionProviderAdapter> = {
-  gemini: geminiProviderAdapter,
-  workbuddy: workbuddyProviderAdapter,
-  chatgpt: chatgptProviderAdapter,
-  claude: claudeProviderAdapter,
-  custom: customProviderAdapter,
-};
+// Ordered catalog: 12 CN domestic subscriptions -> 10 Global overseas subscriptions -> Custom
+const ORDERED_BUILTIN_ADAPTERS: SubscriptionProviderAdapter[] = [
+  // 12 Domestic (CN) Subscriptions — WorkBuddy CN Education Edition first!
+  workbuddyProviderAdapter,
+  ...CN_EXTRA_ADAPTERS,
+  // 10 Overseas (Global) Subscriptions
+  geminiProviderAdapter,
+  chatgptProviderAdapter,
+  claudeProviderAdapter,
+  ...GLOBAL_EXTRA_ADAPTERS,
+  // Generic Custom Adapter
+  customProviderAdapter,
+];
+
+const BUILTIN_ADAPTERS: Record<string, SubscriptionProviderAdapter> =
+  Object.fromEntries(
+    ORDERED_BUILTIN_ADAPTERS.map((adapter) => [adapter.meta.id, adapter])
+  );
 
 const PROVIDER_OWNER_LABELS: Record<string, string> = {
+  workbuddy: 'tencent-workbuddy-cn-education',
+  deepseek: 'deepseek-cn-subscription',
+  kimi: 'moonshot-kimi-subscription',
+  glm: 'zhipu-glm-coding-subscription',
+  qwen: 'alibaba-qwen-subscription',
+  doubao: 'bytedance-doubao-trae-cn',
+  minimax: 'minimax-hailuo-subscription',
+  ernie: 'baidu-ernie-subscription',
+  spark: 'iflytek-spark-subscription',
+  stepfun: 'stepfun-yuewen-subscription',
+  yi: 'siliconflow-yi-subscription',
+  baichuan: 'tencent-yuanbao-baichuan',
   gemini: 'google-gemini-subscription',
-  workbuddy: 'workbuddy-subscription',
   chatgpt: 'openai-chatgpt-subscription',
   claude: 'anthropic-claude-subscription',
+  copilot: 'github-copilot-subscription',
+  cursor: 'cursor-pro-subscription',
+  grok: 'xai-supergrok-subscription',
+  perplexity: 'perplexity-pro-subscription',
+  mistral: 'mistral-codestral-subscription',
+  poe: 'poe-points-subscription',
+  codebuddy_global: 'codebuddy-global-subscription',
   custom: 'custom-subscription',
 };
 
@@ -54,13 +108,9 @@ export function getProviderAdapter(
 export function listProviderMetadata(
   customSpecs?: CustomProviderSpec[]
 ): ProviderMetadata[] {
-  const builtinList: ProviderMetadata[] = [
-    geminiProviderAdapter.meta,
-    workbuddyProviderAdapter.meta,
-    chatgptProviderAdapter.meta,
-    claudeProviderAdapter.meta,
-    customProviderAdapter.meta,
-  ];
+  const builtinList: ProviderMetadata[] = ORDERED_BUILTIN_ADAPTERS.map(
+    (a) => a.meta
+  );
 
   if (!customSpecs || customSpecs.length === 0) {
     return builtinList;
@@ -117,13 +167,9 @@ export function listAllAvailableModels(
     return entry;
   };
 
-  // 1. Register models from built-in providers (exclude generic placeholder custom defaults unless used)
-  for (const adapter of [
-    geminiProviderAdapter,
-    workbuddyProviderAdapter,
-    chatgptProviderAdapter,
-    claudeProviderAdapter,
-  ]) {
+  // 1. Register models from all 22 built-in CN & Global providers
+  for (const adapter of ORDERED_BUILTIN_ADAPTERS) {
+    if (adapter.meta.id === 'custom') continue;
     for (const m of adapter.meta.defaultModels) {
       registerModel(m, adapter.meta.id);
     }
@@ -168,13 +214,9 @@ export function listAllAvailableModels(
     }
   }
 
-  const providerRank: Record<string, number> = {
-    gemini: 1,
-    workbuddy: 2,
-    chatgpt: 3,
-    claude: 4,
-    custom: 5,
-  };
+  const providerRank: Record<string, number> = Object.fromEntries(
+    ORDERED_BUILTIN_ADAPTERS.map((a, idx) => [a.meta.id, idx + 1])
+  );
 
   return Array.from(modelMap.values())
     .map((entry) => ({
@@ -187,8 +229,8 @@ export function listAllAvailableModels(
       if (b.activeAccounts !== a.activeAccounts) {
         return b.activeAccounts - a.activeAccounts;
       }
-      const rankA = providerRank[a.provider] ?? 10;
-      const rankB = providerRank[b.provider] ?? 10;
+      const rankA = providerRank[a.provider] ?? 99;
+      const rankB = providerRank[b.provider] ?? 99;
       if (rankA !== rankB) return rankA - rankB;
       return a.id.localeCompare(b.id);
     });
@@ -273,13 +315,32 @@ export async function ensureFreshAccount(
 }
 
 export {
+  baichuanProviderAdapter,
   chatgptProviderAdapter,
   claudeProviderAdapter,
+  codebuddyGlobalProviderAdapter,
+  copilotProviderAdapter,
   createCustomProviderAdapter,
+  createStandardSubscriptionAdapter,
+  cursorProviderAdapter,
   customProviderAdapter,
+  deepseekProviderAdapter,
+  doubaoProviderAdapter,
+  ernieProviderAdapter,
   geminiProviderAdapter,
+  glmProviderAdapter,
+  grokProviderAdapter,
   inspectJwt,
+  kimiProviderAdapter,
+  minimaxProviderAdapter,
+  mistralProviderAdapter,
   parseCredentialInput,
   parseCurlCommand,
+  perplexityProviderAdapter,
+  poeProviderAdapter,
+  qwenProviderAdapter,
+  sparkProviderAdapter,
+  stepfunProviderAdapter,
   workbuddyProviderAdapter,
+  yiProviderAdapter,
 };

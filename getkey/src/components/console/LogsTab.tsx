@@ -12,6 +12,9 @@ import {
 } from 'lucide-react';
 import type { RequestLog } from '@/types';
 import {
+  CN_PROVIDER_IDS,
+  GLOBAL_PROVIDER_IDS,
+  PROVIDER_INFO,
   ProtocolBadge,
   ProviderBadge,
   formatDateTime,
@@ -117,12 +120,24 @@ export default function LogsTab() {
             onChange={(e) => setProvider(e.target.value)}
             className="rounded-xl border border-slate-800 bg-slate-950/90 px-3 py-1.5 text-xs text-slate-200 focus:border-cyan-500 focus:outline-none"
           >
-            <option value="all">全部订阅渠道</option>
-            <option value="gemini">Gemini 订阅</option>
-            <option value="workbuddy">WorkBuddy 订阅</option>
-            <option value="chatgpt">ChatGPT / Codex</option>
-            <option value="claude">Claude 订阅</option>
-            <option value="custom">自定义渠道</option>
+            <option value="all">全部订阅渠道 (22+)</option>
+            <optgroup label="国内主流 AI 订阅 (CN)">
+              {CN_PROVIDER_IDS.map((id) => (
+                <option key={id} value={id}>
+                  {PROVIDER_INFO[id].label}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="海外主流 AI 订阅 (Global)">
+              {GLOBAL_PROVIDER_IDS.map((id) => (
+                <option key={id} value={id}>
+                  {PROVIDER_INFO[id].label}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="自定义扩展">
+              <option value="custom">自定义渠道</option>
+            </optgroup>
           </select>
 
           <select

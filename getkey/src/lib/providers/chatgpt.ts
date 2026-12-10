@@ -33,6 +33,11 @@ const chatgptMeta: ProviderMetadata = {
   name: 'ChatGPT Plus / Codex 订阅',
   badge: 'Plus / Pro / Team / Codex',
   accentColor: '#14b8a6',
+  region: 'global',
+  category: '海外旗舰订阅 / Codex',
+  portalUrl: 'https://chatgpt.com',
+  cliExtractCommand:
+    'Get-Content "$env:USERPROFILE\\.codex\\auth.json" -ErrorAction SilentlyContinue',
   description:
     '支持 OpenAI Codex CLI 官方 OAuth PKCE 登录绑定 ChatGPT Plus / Pro / Team 会员账号，或导入 Web Session / API Key 中转调用。',
   defaultModels: [

@@ -24,6 +24,7 @@ import {
   CopyButton,
   KeyStatusBadge,
   Modal,
+  PROVIDER_INFO,
   ProviderBadge,
   formatDateTime,
   formatTokens,
@@ -53,13 +54,11 @@ interface AliasPair {
 
 type AgentSnippetTab = 'claude_code' | 'codex_cli' | 'ide_clients' | 'sdk_curl';
 
-const PROVIDER_OPTIONS = [
-  { id: 'gemini', label: 'Gemini 订阅' },
-  { id: 'workbuddy', label: 'WorkBuddy 订阅' },
-  { id: 'chatgpt', label: 'ChatGPT / Codex' },
-  { id: 'claude', label: 'Claude 订阅' },
-  { id: 'custom', label: '自定义渠道' },
-];
+const PROVIDER_OPTIONS = Object.values(PROVIDER_INFO).map((p) => ({
+  id: p.id,
+  label: p.shortLabel,
+  region: p.region,
+}));
 
 export default function KeysTab({
   onNavigateTab,
@@ -97,7 +96,7 @@ export default function KeysTab({
   const [agentModalKey, setAgentModalKey] = useState<ApiKeyRecord | null>(null);
   const [agentTab, setAgentTab] = useState<AgentSnippetTab>('claude_code');
   const [selectedSnippetModel, setSelectedSnippetModel] = useState<string>(
-    'workbuddy-claude-3.7-sonnet'
+    'hunyuan-turbos-latest'
   );
 
   const loadKeysData = useCallback(async () => {
@@ -324,11 +323,12 @@ export default function KeysTab({
       new Set([
         ...aliasKeys,
         ...availableModels.map((m) => m.id),
-        'workbuddy-claude-3.7-sonnet',
+        'hunyuan-turbos-latest',
+        'deepseek-v3.1',
+        'kimi-k2.5',
+        'glm-5',
         'gemini-2.5-pro',
-        'gemini-2.5-flash',
         'gpt-4o',
-        'codex-mini-latest',
       ])
     );
     return ids;
@@ -831,7 +831,7 @@ const openai = new OpenAI({
             <label className="text-xs font-medium text-slate-300">
               允许访问的订阅渠道 (不勾选默认允许全部)
             </label>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1">
               {PROVIDER_OPTIONS.map((opt) => {
                 const checked = allowedProviders.includes(opt.id);
                 return (
@@ -839,7 +839,7 @@ const openai = new OpenAI({
                     key={opt.id}
                     type="button"
                     onClick={() => toggleAllowedProvider(opt.id)}
-                    className={`rounded-lg border px-2.5 py-1.5 text-xs transition-all ${
+                    className={`rounded-lg border px-2 py-1 text-[11px] transition-all ${
                       checked
                         ? 'border-cyan-500 bg-cyan-500/15 text-cyan-200'
                         : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200'
@@ -902,30 +902,30 @@ const openai = new OpenAI({
               onClick={() =>
                 addAliasPreset(
                   'claude-3-7-sonnet-20250219',
-                  'workbuddy-claude-3.7-sonnet'
+                  'deepseek-v3.1'
                 )
               }
               className="rounded-md border border-slate-800 bg-slate-900/90 hover:border-cyan-500/40 px-2 py-1 text-[11px] font-mono text-slate-300"
             >
-              + Claude 3.7 → WorkBuddy
+              + Claude Code → WorkBuddy DeepSeek-V3.1
             </button>
             <button
               type="button"
               onClick={() =>
-                addAliasPreset('claude-sonnet-4-20250514', 'gemini-2.5-pro')
+                addAliasPreset('gpt-4o', 'hunyuan-turbos-latest')
               }
               className="rounded-md border border-slate-800 bg-slate-900/90 hover:border-cyan-500/40 px-2 py-1 text-[11px] font-mono text-slate-300"
             >
-              + Claude 4 → Gemini 2.5 Pro
+              + gpt-4o → WorkBuddy 混元免费兜底
             </button>
             <button
               type="button"
               onClick={() =>
-                addAliasPreset('gpt-4o', 'workbuddy-claude-3.7-sonnet')
+                addAliasPreset('claude-sonnet-4-20250514', 'kimi-k2.5')
               }
               className="rounded-md border border-slate-800 bg-slate-900/90 hover:border-cyan-500/40 px-2 py-1 text-[11px] font-mono text-slate-300"
             >
-              + gpt-4o → WorkBuddy Claude
+              + Claude 4 → Kimi K2.5
             </button>
           </div>
 

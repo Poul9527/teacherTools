@@ -20,7 +20,15 @@ import {
   Play,
   Database,
 } from 'lucide-react';
-import { CopyButton, useOrigin } from '@/components/console/ui';
+import {
+  CN_PROVIDER_IDS,
+  CopyButton,
+  GLOBAL_PROVIDER_IDS,
+  PROVIDER_INFO,
+  RegionBadge,
+  getStorageDriverLabel,
+  useOrigin,
+} from '@/components/console/ui';
 
 interface HealthPayload {
   ok: boolean;
@@ -35,13 +43,67 @@ interface HealthPayload {
   region?: string;
 }
 
-type ProtocolKey = 'openai_chat' | 'anthropic_messages' | 'openai_responses' | 'gemini_native';
+type ProtocolKey =
+  | 'openai_chat'
+  | 'anthropic_messages'
+  | 'openai_responses'
+  | 'gemini_native';
+
+type EcosystemTab = 'cn' | 'global' | 'all';
+
+const PROVIDER_SHOWCASE_DESC: Record<string, string> = {
+  workbuddy:
+    '全国在职教师教育公益版每月 2,000 积分自动补满 + 混元系列免费兜底！支持 workbuddy.cn / copilot.tencent.com 微信扫码、本地 .workbuddy 提取，直调 hunyuan-turbos、deepseek-v3.1/r1、glm-5、kimi-k2.5。',
+  deepseek:
+    '支持 chat.deepseek.com 会话 Token 与官方 API 双模接入，畅享 deepseek-chat (V3) 与 deepseek-reasoner (R1) 深度推理。',
+  kimi:
+    '支持 Kimi 会员 / 打赏订阅 refresh_token 自动续期与 Kimi Code 接入，原生驱动 kimi-k2.5 与 kimi-k2-thinking。',
+  glm:
+    '支持智谱清言 chatglm_refresh_token 会话与 BigModel GLM Coding 编程包月套餐，覆盖 glm-5、glm-4.7 与 autoglm。',
+  qwen:
+    '支持阿里通义千问 SSO 会话、Qwen CLI (~/.qwen/oauth_creds.json) OAuth 与百炼 Coding 套餐，畅享 qwen3-max 与 qwen3-coder-plus。',
+  doubao:
+    '聚合字节豆包网页会话、Trae 国内版 (trae.com.cn) 订阅与火山方舟套餐，支持 doubao-seed-1.6 与深度思考流式输出。',
+  minimax:
+    '支持海螺 AI (hailuoai.com) 会话与 MiniMax Coding Plan 套餐，驱动 MiniMax-M2.5 超长上下文编程与推理。',
+  ernie:
+    '支持百度文心一言会员 BDUSS 会话与千帆大模型平台，覆盖 ernie-4.5-turbo-128k 与 ernie-x1-turbo。',
+  spark:
+    '支持讯飞星火网页会话与开放接口接入，适用于教育教学与长文档推理 (spark-4.0-ultra / spark-x1)。',
+  stepfun:
+    '支持阶跃星辰跃问 (yuewen.cn) 会话与 Step 系列多模态推理模型 (step-2-16k / step-r1-v-mini)。',
+  yi:
+    '兼容硅基流动 SiliconFlow Pro 算力包与零一万物套餐，高速调用满血 Pro/DeepSeek-R1 与 Qwen3-235B。',
+  baichuan:
+    '支持腾讯元宝 (yuanbao.tencent.com 混元 T1 + R1) 会话凭证与百川智能 Baichuan4-Turbo 接入。',
+  gemini:
+    '支持 Google OAuth2 PKCE 授权续期、Gemini CLI (~/.gemini/oauth_creds.json) 与 AI Premium，畅享 gemini-2.5-pro / flash。',
+  chatgpt:
+    '支持 OpenAI OAuth PKCE、Codex CLI (~/.codex/auth.json) 与 Plus/Pro/Team 会话，覆盖 gpt-4.1、o3、o4-mini 与 codex。',
+  claude:
+    '支持 Claude Pro / Max 订阅凭证、Claude Code (.credentials.json) 与中转上游，完整保留 Thinking 思维链流式输出。',
+  copilot:
+    '支持 GitHub Copilot ghu_/gho_ 令牌自动换取短期会话并伪装 VS Code 指纹头，免按量计费直调 Claude 4 / GPT-4.1 / Gemini 2.5。',
+  cursor:
+    '支持 Cursor Pro / Windsurf 会员会话令牌与桥接端点接入，聚合 cursor-claude-4-sonnet 等主力编码模型。',
+  grok:
+    '支持 xAI SuperGrok / X Premium+ 会话与 API 接入，驱动 grok-3 与 grok-3-thinking 极速推理。',
+  perplexity:
+    '支持 Perplexity Pro 订阅接入，提供 sonar-pro、sonar-reasoning-pro 与 sonar-deep-research 联网深度研究能力。',
+  mistral:
+    '支持 Mistral Le Chat Pro 与 Codestral 编程订阅，高速驱动 codestral-latest 与 mistral-large-latest。',
+  poe:
+    '支持 Poe 订阅者官方积分 API (api.poe.com/v1) 与 p-b 会话，一号通调全球主流闭源旗舰模型。',
+  codebuddy_global:
+    '支持 CodeBuddy / WorkBuddy International 海外版订阅，聚合海外 Claude 4 Sonnet 与 GPT-4.1 编码通道。',
+};
 
 export default function LandingPage() {
   const origin = useOrigin();
   const [health, setHealth] = useState<HealthPayload | null>(null);
   const [healthLoading, setHealthLoading] = useState(true);
   const [activeProtocol, setActiveProtocol] = useState<ProtocolKey>('openai_chat');
+  const [ecoTab, setEcoTab] = useState<EcosystemTab>('cn');
 
   useEffect(() => {
     let cancelled = false;
@@ -74,13 +136,13 @@ export default function LandingPage() {
       badge: 'OpenAI Chat 兼容协议',
       endpoint: 'POST /v1/chat/completions',
       title: '标准 OpenAI Chat Completions 流式网关',
-      desc: '零改动替换所有支持自定义 OPENAI_BASE_URL 的 IDE、桌面客户端与开发框架，自动路由至 Gemini、WorkBuddy 或 ChatGPT 订阅池。',
+      desc: '零改动替换所有支持自定义 OPENAI_BASE_URL 的 IDE、教学应用与 Agent 框架，自动负载均衡至腾讯 WorkBuddy 教育公益版、DeepSeek、Kimi 或海外订阅池。',
       clients: 'Cursor · Cline · Roo Code · Cherry Studio · Dify · LangChain · OpenAI SDK',
       code: `curl ${origin}/v1/chat/completions \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer sk-gk-your-api-key" \\
   -d '{
-    "model": "workbuddy-claude-3.7-sonnet",
+    "model": "hunyuan-turbos-latest",
     "stream": true,
     "messages": [
       { "role": "user", "content": "用 TypeScript 实现高并发令牌桶限流器" }
@@ -90,8 +152,8 @@ export default function LandingPage() {
     anthropic_messages: {
       badge: 'Anthropic Messages 原生协议',
       endpoint: 'POST /v1/messages',
-      title: 'Claude Code CLI 原生直连任意订阅渠道',
-      desc: '完整实现 Anthropic Messages SSE 事件流（message_start / content_block_delta / message_stop），让 Claude Code 直接驱动 WorkBuddy、Gemini 2.5 Pro 或 GPT-4.1 订阅！',
+      title: 'Claude Code CLI 原生直连国内教育版与全球订阅',
+      desc: '完整实现 Anthropic Messages SSE 事件流，让 Claude Code 直接调用腾讯 WorkBuddy 教育公益版 (deepseek-v3.1 / glm-5 / kimi-k2.5)、智谱 Coding Plan 或 Gemini 2.5 Pro！',
       clients: 'Claude Code CLI · Anthropic TypeScript/Python SDK · Cline Anthropic 模式',
       code: `# 终端一键挂载 Claude Code 到 GetKey 聚合网关
 export ANTHROPIC_BASE_URL="${origin}"
@@ -103,7 +165,7 @@ curl ${origin}/v1/messages \\
   -H "x-api-key: sk-gk-your-api-key" \\
   -H "anthropic-version: 2023-06-01" \\
   -d '{
-    "model": "gemini-2.5-pro",
+    "model": "deepseek-v3.1",
     "max_tokens": 2048,
     "stream": true,
     "messages": [
@@ -125,7 +187,7 @@ curl ${origin}/v1/responses \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer sk-gk-your-api-key" \\
   -d '{
-    "model": "codex-mini-latest",
+    "model": "qwen3-coder-plus",
     "stream": true,
     "input": "编写一个支持断点续传的分片上传客户端"
   }'`,
@@ -138,6 +200,7 @@ curl ${origin}/v1/responses \\
       clients: '@google/genai SDK · Google Generative AI Python SDK · Gemini 工具生态',
       code: `curl "${origin}/v1beta/models/gemini-2.5-flash:generateContent?key=sk-gk-your-api-key" \\
   -H "Content-Type: application/json" \\
+  -H "x-goog-api-key: sk-gk-your-api-key" \\
   -d '{
     "contents": [
       {
@@ -151,9 +214,15 @@ curl ${origin}/v1/responses \\
 
   const currentShowcase = protocolShowcases[activeProtocol];
 
+  const displayedProviderIds =
+    ecoTab === 'cn'
+      ? CN_PROVIDER_IDS
+      : ecoTab === 'global'
+        ? GLOBAL_PROVIDER_IDS
+        : [...CN_PROVIDER_IDS, ...GLOBAL_PROVIDER_IDS];
+
   return (
     <div className="min-h-screen bg-slate-950 bg-cyber-radial relative overflow-x-hidden">
-      {/* Subtle Grid Overlay */}
       <div className="pointer-events-none fixed inset-0 bg-cyber-grid opacity-45" />
 
       {/* Top Navigation */}
@@ -170,25 +239,25 @@ curl ${origin}/v1/responses \\
                 <span className="font-bold text-lg tracking-tight text-white">
                   GetKey
                 </span>
-                <span className="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] font-mono text-cyan-300">
-                  AI Relay Hub
+                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-mono text-emerald-300">
+                  22+ 国内外订阅聚合
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 hidden sm:block">
-                Multi-Subscription AI Aggregator &amp; Unified API Gateway
+                Domestic &amp; Global Multi-Subscription AI Relay Gateway
               </p>
             </div>
           </div>
 
           <nav className="hidden md:flex items-center gap-6 text-sm text-slate-300">
+            <a href="#providers" className="hover:text-cyan-300 transition-colors">
+              22大国内外订阅生态
+            </a>
             <a href="#pipeline" className="hover:text-cyan-300 transition-colors">
               工作原理
             </a>
             <a href="#protocols" className="hover:text-cyan-300 transition-colors">
-              多协议端点
-            </a>
-            <a href="#providers" className="hover:text-cyan-300 transition-colors">
-              订阅渠道生态
+              四大Agent协议
             </a>
           </nav>
 
@@ -215,32 +284,36 @@ curl ${origin}/v1/responses \\
       <main className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-12 pb-24 space-y-20">
         {/* Hero Section */}
         <section className="text-center max-w-4xl mx-auto space-y-7">
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1 text-xs font-medium text-emerald-300">
+          <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-4 py-1.5 text-xs font-medium text-emerald-300">
             <span className="relative flex h-2 w-2">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
             </span>
-            Vercel Serverless 原生架构 · 支持 OAuth 回调 / cURL 智能解析 / 四大 Agent 协议直连
+            首发适配腾讯 WorkBuddy 国内教育公益版 (2000积分/月+混元免费) · 内置 12 大国内 + 10 大海外主流 AI 订阅
           </div>
 
           <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-tight text-white">
-            GetKey · 多订阅 AI 聚合反代与{' '}
-            <span className="bg-gradient-to-r from-cyan-400 via-indigo-400 to-emerald-400 bg-clip-text text-transparent">
+            GetKey · 国内外多订阅 AI 聚合反代与{' '}
+            <span className="bg-gradient-to-r from-emerald-400 via-cyan-400 to-indigo-400 bg-clip-text text-transparent">
               统一 API 网关
             </span>
           </h1>
 
           <p className="text-base sm:text-lg text-slate-300/90 max-w-3xl mx-auto leading-relaxed">
-            将你现有的{' '}
-            <span className="text-cyan-300 font-medium">Gemini Advanced</span>、
-            <span className="text-emerald-300 font-medium">WorkBuddy</span>、
-            <span className="text-indigo-300 font-medium">ChatGPT Plus / Codex</span>、
-            <span className="text-amber-300 font-medium">Claude Pro / Max</span>{' '}
-            及任意自定义 AI 订阅账号汇聚成高可用号池，签发具备额度治理与模型别名路由的标准{' '}
+            将{' '}
+            <span className="text-emerald-300 font-semibold">
+              腾讯 WorkBuddy (国内/教师教育公益版)
+            </span>
+            、<span className="text-sky-300 font-medium">DeepSeek / Kimi / 智谱 GLM Coding / 通义千问 / 豆包 Trae</span>{' '}
+            等 <strong>12 大国内订阅</strong>，以及{' '}
+            <span className="text-cyan-300 font-medium">
+              Google Gemini、ChatGPT/Codex、Claude Max、GitHub Copilot、Cursor、SuperGrok
+            </span>{' '}
+            等 <strong>10 大海外订阅</strong>汇聚成高可用号池，统一签发标准{' '}
             <code className="rounded bg-slate-800/90 border border-slate-700 px-1.5 py-0.5 text-cyan-300 text-sm">
               sk-gk-...
             </code>{' '}
-            密钥，一键赋能 Claude Code、Codex CLI、Cursor 与全生态 AI Agent。
+            密钥，一键接入 Claude Code、Codex CLI、Cursor 与任意教学/开发 Agent！
           </p>
 
           {/* Hero CTAs */}
@@ -250,7 +323,7 @@ curl ${origin}/v1/responses \\
               className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 px-6 py-3.5 text-sm font-semibold text-white shadow-xl shadow-cyan-500/20 transition-all"
             >
               <Sparkles className="w-4 h-4" />
-              进入控制台 · 绑定订阅与签发 Key
+              进入控制台 · 绑定国内外订阅与签发 Key
               <ArrowRight className="w-4 h-4" />
             </Link>
             <Link
@@ -299,7 +372,7 @@ curl ${origin}/v1/responses \\
               </span>
             </div>
             <span className="text-xs text-slate-400 font-mono">
-              GET /api/health · 零冷启动阻塞架构
+              GET /api/health · 22 Built-in Providers + Zero-Code Custom Extender
             </span>
           </div>
 
@@ -324,9 +397,9 @@ curl ${origin}/v1/responses \\
               </div>
               <div className="mt-2 flex items-baseline gap-2">
                 <span className="text-2xl font-bold font-mono text-white">
-                  {healthLoading ? '...' : (health?.totalModels ?? 19)}
+                  {healthLoading ? '...' : (health?.totalModels ?? 85)}
                 </span>
-                <span className="text-xs text-slate-400">跨平台统一路由</span>
+                <span className="text-xs text-slate-400">国内外模型统一路由</span>
               </div>
             </div>
 
@@ -337,9 +410,7 @@ curl ${origin}/v1/responses \\
               </div>
               <div className="mt-2 flex items-center gap-2 flex-wrap">
                 <span className="text-sm font-semibold text-emerald-300">
-                  {health?.storage?.driver === 'vercel-kv'
-                    ? 'Vercel KV / Upstash'
-                    : 'Serverless JSON 引擎'}
+                  {getStorageDriverLabel(health?.storage?.driver)}
                 </span>
                 <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] font-mono text-slate-300">
                   Region: {health?.region || 'local'}
@@ -367,6 +438,146 @@ curl ${origin}/v1/responses \\
           </div>
         </section>
 
+        {/* 22 Domestic & Overseas AI Subscription Ecosystem Showcase */}
+        <section id="providers" className="space-y-6">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+            <div className="space-y-1.5">
+              <span className="text-xs font-mono uppercase tracking-wider text-emerald-400">
+                22 Domestic &amp; Global Subscription Adapters
+              </span>
+              <h2 className="text-2xl sm:text-3xl font-bold text-white">
+                全覆盖 12 大国内主流订阅 + 10 大海外旗舰订阅
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-400">
+                专为国内教师与开发者深度适配腾讯 WorkBuddy 教育公益版、国产 Coding 包月套餐及海外全系列会员。
+              </p>
+            </div>
+
+            {/* Interactive CN vs Global Switcher */}
+            <div className="inline-flex rounded-xl border border-slate-800 bg-slate-900/90 p-1 gap-1 self-start lg:self-auto">
+              {(
+                [
+                  { id: 'cn', label: '国内主流订阅 (12大平台)' },
+                  { id: 'global', label: '海外主流订阅 (10大平台)' },
+                  { id: 'all', label: '全部 22+ 平台' },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setEcoTab(t.id)}
+                  className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-all ${
+                    ecoTab === t.id
+                      ? 'bg-gradient-to-r from-emerald-500/25 to-cyan-500/25 border border-cyan-500/40 text-white shadow'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Highlight Card for WorkBuddy Education Edition when on CN or All */}
+          {(ecoTab === 'cn' || ecoTab === 'all') && (
+            <div className="rounded-2xl border border-emerald-500/40 bg-gradient-to-r from-emerald-950/50 via-slate-900/90 to-cyan-950/40 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-xl">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-emerald-500/20 border border-emerald-500/40 px-3 py-0.5 text-xs font-semibold text-emerald-300">
+                    国内教师与开发者首选 · 腾讯 WorkBuddy 教育公益版
+                  </span>
+                  <span className="text-xs font-mono text-cyan-300">
+                    workbuddy.cn / copilot.tencent.com
+                  </span>
+                </div>
+                <h3 className="text-lg sm:text-xl font-bold text-white">
+                  全国在职教师每月 2,000 积分自动补满 + 混元系列免费无限兜底，一键转为标准 OpenAI / Claude Code 接口！
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-300/90 leading-relaxed">
+                  支持网页微信扫码、本地桌面端 <code className="text-emerald-300">~/.workbuddy</code> 凭证一键提取与腾讯云模型路由 CMR，原生调度{' '}
+                  <code className="text-cyan-300">hunyuan-turbos-latest</code>、
+                  <code className="text-cyan-300">hunyuan-t1-latest</code>、
+                  <code className="text-cyan-300">deepseek-v3.1 / r1</code>、
+                  <code className="text-cyan-300">glm-5</code> 与{' '}
+                  <code className="text-cyan-300">kimi-k2.5</code>。
+                </p>
+              </div>
+              <Link
+                href="/dashboard?tab=accounts"
+                className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 px-5 py-3 text-xs sm:text-sm font-bold text-slate-950 transition-all shrink-0"
+              >
+                立即绑定 WorkBuddy 教育版
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+          )}
+
+          {/* Grid of Selected Providers */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            {displayedProviderIds.map((pid) => {
+              const info = PROVIDER_INFO[pid];
+              if (!info) return null;
+              const isWorkBuddy = pid === 'workbuddy';
+              return (
+                <div
+                  key={pid}
+                  className={`glass-card glass-card-hover rounded-2xl p-5 flex flex-col justify-between space-y-4 ${
+                    isWorkBuddy ? 'border-emerald-500/45 ring-1 ring-emerald-500/20' : ''
+                  }`}
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-mono truncate ${info.pillClass}`}
+                      >
+                        {info.badge}
+                      </span>
+                      <RegionBadge region={info.region} />
+                    </div>
+                    <h3 className="text-sm sm:text-base font-bold text-white">
+                      {info.label}
+                    </h3>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      {PROVIDER_SHOWCASE_DESC[pid] || info.category}
+                    </p>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap gap-1">
+                      {info.defaultModels.slice(0, 3).map((m) => (
+                        <span
+                          key={m}
+                          className="rounded bg-slate-900/90 border border-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-300"
+                        >
+                          {m}
+                        </span>
+                      ))}
+                      {info.defaultModels.length > 3 && (
+                        <span className="text-[10px] text-slate-500 px-1 py-0.5">
+                          +{info.defaultModels.length - 3}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-800/70 flex items-center justify-between text-xs text-slate-300">
+                      <span className="flex items-center gap-1 text-emerald-400 text-[11px]">
+                        <Zap className="w-3 h-3" />
+                        {info.category}
+                      </span>
+                      <Link
+                        href="/dashboard?tab=accounts"
+                        className="text-cyan-300 hover:text-cyan-200 font-medium"
+                      >
+                        去绑定 →
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
         {/* 3-Step Visual Pipeline */}
         <section id="pipeline" className="space-y-8">
           <div className="text-center max-w-2xl mx-auto space-y-2">
@@ -374,15 +585,14 @@ curl ${origin}/v1/responses \\
               3-Step Subscription-to-API Pipeline
             </span>
             <h2 className="text-2xl sm:text-3xl font-bold text-white">
-              三步将个人或团队 AI 订阅转化为企业级 API 基础设施
+              三步将国内外个人或团队 AI 订阅转化为企业级 API 基础设施
             </h2>
             <p className="text-sm text-slate-400">
-              无需手写复杂抓包脚本，内置 OAuth PKCE 授权、cURL 智能提取、多号池负载均衡与协议双向翻译。
+              内置官方登录引导、本地 CLI 凭证提取命令生成、DevTools cURL 智能解析、多号池负载均衡与四大协议互转。
             </p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Step 1 */}
             <div className="glass-card glass-card-hover rounded-2xl p-6 relative overflow-hidden">
               <div className="flex items-center justify-between mb-4">
                 <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 font-mono text-sm font-bold text-cyan-300">
@@ -393,22 +603,23 @@ curl ${origin}/v1/responses \\
                 </span>
               </div>
               <h3 className="text-lg font-bold text-white mb-2">
-                ① 登录 / 智能导入多平台订阅账号
+                ① 登录 / 智能导入 22+ 平台订阅账号
               </h3>
               <p className="text-sm text-slate-300/90 leading-relaxed mb-4">
-                支持一键拉起官方 OAuth 授权页并粘贴回调 URL 自动换取 Token，或直接粘贴浏览器 DevTools{' '}
-                <code className="text-cyan-300">Copy as cURL</code>、Cookie、以及本地{' '}
-                <code className="text-cyan-300">~/.gemini/oauth_creds.json</code> /{' '}
-                <code className="text-cyan-300">~/.codex/auth.json</code> / WorkBuddy 会话 JSON 自动识别入池。
+                支持一键打开官方授权页回调、复制本地客户端提取命令（如{' '}
+                <code className="text-emerald-300">~/.workbuddy</code>、
+                <code className="text-cyan-300">~/.qwen</code>、
+                <code className="text-cyan-300">~/.gemini</code>、
+                <code className="text-cyan-300">~/.codex</code>），或粘贴浏览器{' '}
+                <code className="text-cyan-300">Copy as cURL</code> 自动识别入池。
               </p>
               <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-800/80 text-[11px] text-slate-400">
-                <span className="rounded bg-slate-800/90 px-2 py-0.5">OAuth PKCE 回调</span>
-                <span className="rounded bg-slate-800/90 px-2 py-0.5">cURL 自动解析</span>
-                <span className="rounded bg-slate-800/90 px-2 py-0.5">Token 自动续期</span>
+                <span className="rounded bg-slate-800/90 px-2 py-0.5">微信扫码/OAuth回调</span>
+                <span className="rounded bg-slate-800/90 px-2 py-0.5">本地CLI一键提取</span>
+                <span className="rounded bg-slate-800/90 px-2 py-0.5">cURL自动解析</span>
               </div>
             </div>
 
-            {/* Step 2 */}
             <div className="glass-card glass-card-hover rounded-2xl p-6 relative overflow-hidden">
               <div className="flex items-center justify-between mb-4">
                 <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-indigo-500/15 border border-indigo-500/30 font-mono text-sm font-bold text-indigo-300">
@@ -422,10 +633,12 @@ curl ${origin}/v1/responses \\
                 ② 签发治理 API Key 与模型别名路由
               </h3>
               <p className="text-sm text-slate-300/90 leading-relaxed mb-4">
-                按项目或成员签发独立 <code className="text-indigo-300">sk-gk-...</code> 令牌，精细配置 Token 总额度、RPM 速率限制、渠道与模型白名单，并支持强大的
-                <strong className="text-slate-100">模型别名映射</strong>（例如将客户端请求的{' '}
-                <code className="text-indigo-300">gpt-4o</code> 无感路由至{' '}
-                <code className="text-emerald-300">workbuddy-claude-3.7-sonnet</code>）。
+                按教学班级、项目或成员签发独立 <code className="text-indigo-300">sk-gk-...</code> 令牌，精细配置 Token 总额度、RPM 速率、渠道白名单，并支持
+                <strong className="text-slate-100">模型别名映射</strong>（如将{' '}
+                <code className="text-indigo-300">gpt-4o</code> 或{' '}
+                <code className="text-indigo-300">claude-3-7-sonnet</code> 无感路由至{' '}
+                <code className="text-emerald-300">hunyuan-turbos-latest</code> 或{' '}
+                <code className="text-emerald-300">deepseek-v3.1</code>）。
               </p>
               <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-800/80 text-[11px] text-slate-400">
                 <span className="rounded bg-slate-800/90 px-2 py-0.5">加权轮询 / 故障转移</span>
@@ -434,7 +647,6 @@ curl ${origin}/v1/responses \\
               </div>
             </div>
 
-            {/* Step 3 */}
             <div className="glass-card glass-card-hover rounded-2xl p-6 relative overflow-hidden">
               <div className="flex items-center justify-between mb-4">
                 <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 font-mono text-sm font-bold text-emerald-300">
@@ -481,7 +693,6 @@ curl ${origin}/v1/responses \\
           </div>
 
           <div className="glass-card rounded-2xl overflow-hidden">
-            {/* Tabs Bar */}
             <div className="flex overflow-x-auto border-b border-slate-800 bg-slate-950/70 p-2 gap-2">
               {(
                 [
@@ -513,7 +724,6 @@ curl ${origin}/v1/responses \\
               })}
             </div>
 
-            {/* Active Showcase Body */}
             <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 p-6">
               <div className="lg:col-span-2 flex flex-col justify-between space-y-5">
                 <div className="space-y-3">
@@ -567,77 +777,6 @@ curl ${origin}/v1/responses \\
           </div>
         </section>
 
-        {/* Supported Subscription Channels & Extensibility */}
-        <section id="providers" className="space-y-6">
-          <div className="text-center max-w-2xl mx-auto space-y-2">
-            <span className="text-xs font-mono uppercase tracking-wider text-emerald-400">
-              Pluggable Subscription Adapters
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-bold text-white">
-              原生支持主流 AI 会员订阅，零代码无限扩展新渠道
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-            {[
-              {
-                name: 'Google Gemini 订阅',
-                tag: 'Gemini Advanced / CLI',
-                color: 'border-cyan-500/30 text-cyan-300 bg-cyan-500/10',
-                desc: '支持 Google OAuth2 PKCE 授权续期、Gemini CLI 凭证与 Cookie/API 反代，畅享 gemini-2.5-pro / flash。',
-              },
-              {
-                name: 'WorkBuddy 订阅',
-                tag: 'WorkBuddy / CodeBuddy',
-                color: 'border-emerald-500/30 text-emerald-300 bg-emerald-500/10',
-                desc: '支持 WorkBuddy OAuth 登录、IDE Session JSON 与浏览器 cURL 导入，聚合 Claude 3.7/4 与 DeepSeek R1。',
-              },
-              {
-                name: 'ChatGPT / Codex 订阅',
-                tag: 'Plus / Pro / Team',
-                color: 'border-indigo-500/30 text-indigo-300 bg-indigo-500/10',
-                desc: '支持 OpenAI OAuth PKCE、accessToken 会话提取与 Codex Responses 流式协议，覆盖 gpt-4.1 / o3 / codex。',
-              },
-              {
-                name: 'Claude Pro / Max',
-                tag: 'Anthropic Subscription',
-                color: 'border-amber-500/30 text-amber-300 bg-amber-500/10',
-                desc: '支持 Claude OAuth / SessionKey 与中转上游接入，完整保留思维链与工具调用流式输出。',
-              },
-              {
-                name: '自定义订阅扩展器',
-                tag: 'Zero-Code Custom Spec',
-                color: 'border-fuchsia-500/30 text-fuchsia-300 bg-fuchsia-500/10',
-                desc: '在控制台填写 BaseURL、Bearer/Cookie/Header 鉴权方式与模型列表，无需改代码即可接入任意未来 AI 订阅平台！',
-              },
-            ].map((item) => (
-              <div
-                key={item.name}
-                className="glass-card glass-card-hover rounded-2xl p-5 flex flex-col justify-between space-y-4"
-              >
-                <div className="space-y-2.5">
-                  <span
-                    className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-mono ${item.color}`}
-                  >
-                    {item.tag}
-                  </span>
-                  <h3 className="text-base font-bold text-white">{item.name}</h3>
-                  <p className="text-xs text-slate-400 leading-relaxed">{item.desc}</p>
-                </div>
-                <div className="pt-2 border-t border-slate-800/70 flex items-center justify-between text-xs text-slate-300">
-                  <span className="flex items-center gap-1 text-emerald-400">
-                    <Zap className="w-3.5 h-3.5" />
-                    沙箱 + 实盘双模
-                  </span>
-                  <Link href="/dashboard?tab=accounts" className="hover:text-cyan-300">
-                    去绑定 →
-                  </Link>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
         {/* Enterprise Feature Strip */}
         <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="rounded-2xl border border-slate-800/90 bg-slate-900/50 p-5 flex items-start gap-3.5">
@@ -652,18 +791,18 @@ curl ${origin}/v1/responses \\
           <div className="rounded-2xl border border-slate-800/90 bg-slate-900/50 p-5 flex items-start gap-3.5">
             <Boxes className="w-5 h-5 text-indigo-400 shrink-0 mt-0.5" />
             <div>
-              <h4 className="text-sm font-semibold text-white">可插拔中间件插件中心</h4>
+              <h4 className="text-sm font-semibold text-white">可插拔中间件与零代码新渠道</h4>
               <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                内置系统提示词注入、客户端指纹伪装、内容安全护栏与异常告警 Webhook，支持在线热开关与 JSON 配置。
+                内置系统提示词注入、客户端指纹伪装、安全护栏、告警 Webhook 及动态自定义订阅扩展器。
               </p>
             </div>
           </div>
           <div className="rounded-2xl border border-slate-800/90 bg-slate-900/50 p-5 flex items-start gap-3.5">
             <Server className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
             <div>
-              <h4 className="text-sm font-semibold text-white">Vercel 一键部署 &amp; 双擎持久化</h4>
+              <h4 className="text-sm font-semibold text-white">Vercel + Turso Edge SQLite 持久化</h4>
               <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                零原生 C++ 依赖，自动适配 Vercel KV / Upstash Redis 持久化或本地 JSON 快照存储，支持全量备份导入导出。
+                零原生 C++ 依赖，支持 Turso (libSQL HTTP) / Vercel KV 跨冷启动永久持久化与全量备份迁移。
               </p>
             </div>
           </div>
@@ -676,7 +815,7 @@ curl ${origin}/v1/responses \\
           <div className="flex items-center gap-2">
             <KeyRound className="w-4 h-4 text-cyan-400" />
             <span className="font-semibold text-slate-200">GetKey AI Relay Gateway</span>
-            <span>· 多订阅聚合反代与统一 API 分发系统</span>
+            <span>· 22+ 国内外多订阅聚合反代与统一 API 分发系统</span>
           </div>
           <div className="flex items-center gap-5">
             <Link href="/login" className="hover:text-cyan-300 transition-colors">

@@ -22,16 +22,61 @@ function matchesProviderPrefixHeuristic(
   if (!normalizedModel) return false;
 
   switch (provider) {
+    case 'workbuddy':
+      return (
+        normalizedModel.startsWith('hunyuan-') ||
+        normalizedModel.startsWith('modelrouter/') ||
+        normalizedModel.startsWith('workbuddy-')
+      );
+    case 'deepseek':
+      return normalizedModel.startsWith('deepseek-');
+    case 'kimi':
+      return (
+        normalizedModel.startsWith('kimi-') ||
+        normalizedModel.startsWith('moonshot-')
+      );
+    case 'glm':
+      return (
+        normalizedModel.startsWith('glm-') ||
+        normalizedModel.startsWith('autoglm-') ||
+        normalizedModel.startsWith('chatglm-')
+      );
+    case 'qwen':
+      return (
+        normalizedModel.startsWith('qwen') ||
+        normalizedModel.startsWith('qwq-')
+      );
+    case 'doubao':
+      return (
+        normalizedModel.startsWith('doubao-') ||
+        normalizedModel.startsWith('trae-cn-')
+      );
+    case 'minimax':
+      return (
+        normalizedModel.startsWith('minimax-') ||
+        normalizedModel.startsWith('abab')
+      );
+    case 'ernie':
+      return normalizedModel.startsWith('ernie-');
+    case 'spark':
+      return normalizedModel.startsWith('spark-');
+    case 'stepfun':
+      return normalizedModel.startsWith('step-');
+    case 'yi':
+      return (
+        normalizedModel.startsWith('yi-') ||
+        normalizedModel.startsWith('pro/deepseek-ai/')
+      );
+    case 'baichuan':
+      return (
+        normalizedModel.startsWith('yuanbao-') ||
+        normalizedModel.startsWith('baichuan')
+      );
     case 'gemini':
       return (
         normalizedModel.startsWith('gemini-') ||
         normalizedModel.startsWith('gemma-') ||
         normalizedModel.startsWith('learnlm-')
-      );
-    case 'workbuddy':
-      return (
-        normalizedModel.startsWith('workbuddy-') ||
-        normalizedModel.startsWith('codebuddy-')
       );
     case 'chatgpt':
       return (
@@ -42,6 +87,28 @@ function matchesProviderPrefixHeuristic(
       );
     case 'claude':
       return normalizedModel.startsWith('claude-');
+    case 'copilot':
+      return normalizedModel.startsWith('copilot-');
+    case 'cursor':
+      return (
+        normalizedModel.startsWith('cursor-') ||
+        normalizedModel.startsWith('windsurf-')
+      );
+    case 'grok':
+      return normalizedModel.startsWith('grok-');
+    case 'perplexity':
+      return (
+        normalizedModel.startsWith('sonar-') ||
+        normalizedModel === 'r1-1776'
+      );
+    case 'mistral':
+      return (
+        normalizedModel.startsWith('mistral-') ||
+        normalizedModel.startsWith('codestral') ||
+        normalizedModel.startsWith('magistral')
+      );
+    case 'codebuddy_global':
+      return normalizedModel.startsWith('codebuddy-');
     default:
       return normalizedModel.startsWith(`${String(provider).toLowerCase()}-`);
   }
